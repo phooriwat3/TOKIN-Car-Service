@@ -10,16 +10,16 @@ import { Button, Card, Field, Input } from "./ui";
 
 const blankRoute: VerifiedRoute = { pickup: "", destinationA: "", destinationB: "" };
 
-export function PlanningRecommendations({ sqlServer, day, runs, vehicles, providerNames, onUse }: {
-  sqlServer: boolean; day: PlanningDay; runs: PlanningRun[]; vehicles: FleetVehicle[];
+export function PlanningRecommendations({ active, sqlServer, day, runs, vehicles, providerNames, onUse }: {
+  active: boolean; sqlServer: boolean; day: PlanningDay; runs: PlanningRun[]; vehicles: FleetVehicle[];
   providerNames: Map<string, string>; onUse: (suggestion: PlanningSuggestion) => void;
 }) {
-  const { evidence, error, verify } = usePlanningEvidence(sqlServer, day.serviceDate);
+  const { evidence, error, verify } = usePlanningEvidence(sqlServer, day.serviceDate, active);
   const [route, setRoute] = useState(blankRoute);
   const [busy, setBusy] = useState(false);
   const [warning, setWarning] = useState("");
   const [expanded, setExpanded] = useState(false);
-  const suggestions = evidence ? recommendRuns(day, runs, vehicles, evidence) : [];
+  const suggestions = active && evidence ? recommendRuns(day, runs, vehicles, evidence) : [];
   const passengers = new Map(day.passengers.map(p => [p.key, p]));
   const canVerify = routeKey(route.pickup) && routeKey(route.destinationA) && routeKey(route.destinationB) &&
     routeKey(route.destinationA) !== routeKey(route.destinationB);

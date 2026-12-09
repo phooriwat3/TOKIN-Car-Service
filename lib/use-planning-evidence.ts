@@ -26,12 +26,12 @@ function demoHistory(data: AppData, date: string): PlanningEvidence["history"] {
   return history;
 }
 
-export function usePlanningEvidence(sqlServer: boolean, date: string) {
+export function usePlanningEvidence(sqlServer: boolean, date: string, active: boolean) {
   const app = useApp();
   const cache = useQueryClient();
   const demo = !sqlServer && !app.configured;
   const queryKey = ["planning-evidence", sqlServer, app.user.id, date];
-  const query = useQuery({queryKey, enabled: !demo && app.role === "admin" && Boolean(date),
+  const query = useQuery({queryKey, enabled: active && !demo && app.role === "admin" && Boolean(date),
     queryFn: async (): Promise<PlanningEvidence> => {
       if (sqlServer) {
         const response = await fetch("/api/transport/ga/planning/evidence?date=" + encodeURIComponent(date), {cache:"no-store"});
@@ -55,6 +55,6 @@ export function usePlanningEvidence(sqlServer: boolean, date: string) {
     }
     await cache.invalidateQueries({queryKey: queryKey.slice(0,3)});
   }
-  const evidence = demo && app.role === "admin" ? {history: demoHistory(app.data,date), routes: app.data.verifiedRoutes ?? []} : query.data;
+  const evidence = active && demo && app.role === "admin" ? {history: demoHistory(app.data,date), routes: app.data.verifiedRoutes ?? []} : query.data;
   return {evidence, error: query.error, verify};
 }

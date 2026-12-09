@@ -62,10 +62,10 @@ function PreparedOrder({ order, disabled, revalidate, onHandoff }: {
   </div>;
 }
 
-export function TransportOrders({ sqlServer, day, dirty, vehicles, providerNames }: {
-  sqlServer: boolean; day: PlanningDay; dirty: boolean; vehicles: FleetVehicle[]; providerNames: Map<string, string>;
+export function TransportOrders({ active, sqlServer, day, dirty, vehicles, providerNames }: {
+  active: boolean; sqlServer: boolean; day: PlanningDay; dirty: boolean; vehicles: FleetVehicle[]; providerNames: Map<string, string>;
 }) {
-  const { orders, execute, error } = useTransportOrders(sqlServer, day);
+  const { orders, execute, error } = useTransportOrders(sqlServer, day, active);
   const [kind, setKind] = useState<OrderCommand["kind"]>("provider");
   const [providerId, setProviderId] = useState("");
   const [selected, setSelected] = useState<string[]>([]);

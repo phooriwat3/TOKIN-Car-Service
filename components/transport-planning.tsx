@@ -301,7 +301,7 @@ export function TransportPlanning({ sqlServer, extension }: { sqlServer: boolean
         </div>
         <div role="tabpanel" id="panel-Runs" aria-labelledby="tab-Runs" hidden={tab !== "Runs"}>{renderRuns(false)}</div>
         <div role="tabpanel" id="panel-Recommendations" aria-labelledby="tab-Recommendations" hidden={tab !== "Recommendations"}>
-          <PlanningRecommendations key={date} sqlServer={sqlServer} day={day} runs={runs} vehicles={fleet.vehicles} providerNames={providerNames}
+          <PlanningRecommendations active={tab === "Recommendations"} key={date} sqlServer={sqlServer} day={day} runs={runs} vehicles={fleet.vehicles} providerNames={providerNames}
             onUse={suggestion => {
               const { reason: _reason, ...proposed } = suggestion;
               const id = crypto.randomUUID();
@@ -311,7 +311,7 @@ export function TransportPlanning({ sqlServer, extension }: { sqlServer: boolean
             }}/>
         </div>
         <div role="tabpanel" id="panel-Orders" aria-labelledby="tab-Orders" hidden={tab !== "Orders"}>
-          <TransportOrders key={`${date}-${day.version}-${Boolean(draft)}`} sqlServer={sqlServer} day={day} dirty={Boolean(draft)} vehicles={fleet.vehicles} providerNames={providerNames}/>
+          <TransportOrders active={tab === "Orders"} key={`${date}-${day.version}-${Boolean(draft)}`} sqlServer={sqlServer} day={day} dirty={Boolean(draft)} vehicles={fleet.vehicles} providerNames={providerNames}/>
         </div>
       </fieldset>
       {(draft || hasSelection) && <div role="region" aria-label="Planning actions"

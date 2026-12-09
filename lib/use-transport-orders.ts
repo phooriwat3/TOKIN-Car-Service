@@ -23,14 +23,14 @@ async function orderRequest<T>(sqlServer: boolean, date: string, command?: Order
   return data as T;
 }
 
-export function useTransportOrders(sqlServer: boolean, day: PlanningDay) {
+export function useTransportOrders(sqlServer: boolean, day: PlanningDay, active: boolean) {
   const app = useApp();
   const demo = !sqlServer && !app.configured;
   const cache = useQueryClient();
   const queryKey = ["transport-orders",sqlServer,app.user.id,day.serviceDate];
-  const query = useQuery({queryKey,enabled: !demo && app.authenticated && app.role === "admin",
+  const query = useQuery({queryKey,enabled: active && !demo && app.authenticated && app.role === "admin",
     queryFn: () => orderRequest<TransportOrder[]>(sqlServer,day.serviceDate),
-    refetchInterval: state => state.state.data?.some(order => ["queued","retrying"].includes(order.status)) ? 30_000 : false,
+    refetchInterval: state => active && state.state.data?.some(order => ["queued","retrying"].includes(order.status)) ? 30_000 : false,
   });
   async function execute(command: OrderCommand) {
     if (app.role !== "admin" || !app.authenticated) throw new Error("Administrator access required.");
