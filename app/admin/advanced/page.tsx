@@ -7,9 +7,16 @@ import { AdminEmailHistory } from "@/components/admin-email-history";
 import { PageHeader } from "@/components/page-header";
 import { cn } from "@/lib/utils";
 
+import { useApp } from "@/components/app-provider";
+import { AdminWorkflowExceptions } from "@/components/admin-workflow-exceptions";
+import { TigerSpaceReportImport } from "@/components/tiger-space-report-import";
+import { AdminBookingDataControls } from "@/components/admin-booking-data-controls";
+import { LegacyFleetControls } from "@/components/admin-daily-transport-setup";
+
 type ActiveTab = "all" | "history" | "test";
 
 function AdminAdvancedContent() {
+  const { role } = useApp();
   const router = useRouter();
   const searchParams = useSearchParams();
   const tabParam = searchParams.get("tab") as ActiveTab | null;
@@ -84,6 +91,14 @@ function AdminAdvancedContent() {
       </div>
 
       <div className="space-y-6">
+        {role === "admin" && activeTab === "all" && (
+          <>
+            <AdminWorkflowExceptions />
+            <TigerSpaceReportImport />
+            <AdminBookingDataControls />
+            <LegacyFleetControls />
+          </>
+        )}
         {(activeTab === "all" || activeTab === "test") && (
           <AdminEmailTestPanel initialOpen={activeTab === "test"} />
         )}

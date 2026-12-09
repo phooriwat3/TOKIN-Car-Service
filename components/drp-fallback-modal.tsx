@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import ExcelJS from "exceljs";
 import { Booking } from "@/lib/types";
+import { Field, Textarea } from "@/components/ui";
 
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -181,7 +182,7 @@ export function DrpFallbackModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <div className="relative w-full max-w-2xl rounded-2xl bg-white p-6 shadow-2xl dark:bg-slate-900 dark:text-slate-100">
+      <div className="relative w-full max-w-2xl rounded-xl border border-line bg-white p-6 shadow-modal">
         {/* Header */}
         <div className="flex items-start justify-between border-b border-slate-200 pb-4 dark:border-slate-800">
           <div className="flex items-center gap-3">
@@ -249,12 +250,9 @@ export function DrpFallbackModal({
                 {copied ? "✅ Copied!" : "📋 Copy LINE Message"}
               </button>
             </div>
-            <textarea
-              rows={6}
-              value={activeLineText}
-              onChange={(e) => setLineMessageCustom(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 bg-slate-50 p-3 font-mono text-xs text-slate-800 focus:border-red-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-            />
+            <Field label="Emergency LINE message">
+              <Textarea rows={6} value={activeLineText} onChange={(e) => setLineMessageCustom(e.target.value)} className="font-mono" />
+            </Field>
           </div>
         </div>
 

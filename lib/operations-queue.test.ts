@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   bookingMatchesOperationalStage,
+  canConfirmTransport,
   countBookingsByOperationalStage,
   getOperationalStage,
   hasTransportAssignment,
@@ -29,7 +30,6 @@ function booking(partial: Partial<Booking>): Booking {
     meetingPoint: "front_area",
     vehicleTypePref: "any",
     driverRequired: true,
-    urgent: false,
     afterHours: false,
     overtimeTransport: false,
     createdAt: "2026-10-24T01:00:00.000Z",
@@ -51,6 +51,15 @@ describe("GA operational queue", () => {
     ).toBe("assigned");
     expect(getOperationalStage(booking({ status: "in_progress" }))).toBe("in_progress");
     expect(getOperationalStage(booking({ status: "completed" }))).toBe("completed");
+  });
+
+  it("requires approval and the applicable OT verification before confirming transport", () => {
+    const directOt = booking({ requestType: "overtime", requestOrigin: "hr_direct", status: "approved",
+      otVerificationMode: "tiger_space", otVerificationStatus: "pending" });
+    expect(canConfirmTransport(directOt)).toBe(false);
+    expect(canConfirmTransport({ ...directOt, otVerificationStatus: "verified" })).toBe(true);
+    expect(canConfirmTransport({ ...directOt, otVerificationMode: "manager_exception", otVerificationStatus: "not_required" })).toBe(true);
+    expect(canConfirmTransport({ ...directOt, status: "pending_approval", otVerificationStatus: "verified" })).toBe(false);
   });
 
   it("returns assigned status only when fleet details exist", () => {

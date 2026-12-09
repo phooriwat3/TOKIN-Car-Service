@@ -101,8 +101,6 @@ export function mapBooking(row: any): Booking {
     withStaff: row.with_staff ?? false,
     vehicleTypePref: row.vehicle_type_pref,
     driverRequired: row.driver_required,
-    urgent: row.urgent,
-    urgentReason: row.urgent_reason ?? undefined,
     afterHours: row.after_hours,
     overtimeTransport: row.overtime_transport,
     sourceSystem: row.source_system ?? "transport_portal",
@@ -110,6 +108,7 @@ export function mapBooking(row: any): Booking {
     sourceConfirmed: row.source_confirmed ?? false,
     requestOrigin: row.request_origin ?? "employee",
     createdByName: row.created_by_name ?? "",
+    createdById: row.created_by ?? undefined,
     otVerificationStatus: row.ot_verification_status ??
       (row.request_type === "overtime" ? "pending" : "not_required"),
     otVerificationMode: row.ot_verification_mode ?? "tiger_space",
@@ -273,8 +272,6 @@ export async function insertBooking(
       p_destination: booking.destination,
       p_purpose: booking.purpose,
       p_meeting_point: booking.meetingPoint,
-      p_urgent: booking.urgent,
-      p_urgent_reason: booking.urgentReason ?? null,
       p_verification_mode: booking.otVerificationMode ?? "tiger_space",
     });
     throwIfError(error);
@@ -320,8 +317,6 @@ export async function insertBooking(
       meeting_point: booking.meetingPoint,
       vehicle_type_pref: booking.vehicleTypePref,
       driver_required: booking.driverRequired,
-      urgent: booking.urgent,
-      urgent_reason: booking.urgentReason ?? null,
       after_hours: booking.afterHours,
       overtime_transport: booking.overtimeTransport,
     })

@@ -1,0 +1,84 @@
+using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Tokin.CarService.Application.Ga;
+using Tokin.CarService.Application.PublicRequests;
+using Tokin.CarService.Domain.ReferenceData;
+using Tokin.CarService.Domain.Requests;
+using Tokin.CarService.Infrastructure.Persistence;
+using Tokin.CarService.Infrastructure.Workflow;
+using Xunit;
+
+namespace Tokin.CarService.Api.Tests;
+
+public sealed partial class PublicRequestSqlServerTests
+{
+    private static async Task VerifyAssistedBookingsAsync(IServiceProvider services, CarServiceDbContext db,
+        WorkflowOutboxProcessor processor, RecordingNotificationSender sender, Guid actor, Guid specialist)
+    {
+        var ct = CancellationToken.None;
+        var bookings = services.GetRequiredService<IGaBookingService>();
+        var assignments = services.GetRequiredService<IGaOtAssignmentService>();
+        var approval = services.GetRequiredService<IPublicApprovalService>();
+        var roster = await bookings.EmployeesAsync(actor, "Test Approver", ct);
+        var employee = Assert.Single(roster);
+        Assert.Equal(specialist, employee.Id);
+        var foreign = await db.UserAccounts.FirstAsync(x => x.Department!.Code == "ENG", ct);
+        var today = DateOnly.FromDateTime(services.GetRequiredService<TimeProvider>().GetUtcNow().DateTime);
+        var command = new GaBookingCommand(Guid.NewGuid(), "outside_company", [employee.Id, actor],
+            today.AddDays(2), "09:00", "11:00", "HQ", "Customer", "Customer visit", "front_area", "tiger_space");
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => bookings.CreateAsync(specialist, command, ct));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => bookings.EmployeesAsync(specialist, "", ct));
+        await Assert.ThrowsAsync<PublicRequestValidationException>(() => bookings.CreateAsync(actor,
+            command with { EmployeeIds = [employee.Id, foreign.Id] }, ct));
+        await Assert.ThrowsAsync<PublicRequestValidationException>(() => bookings.CreateAsync(actor,
+            command with { EmployeeIds = [employee.Id, employee.Id] }, ct));
+        await Assert.ThrowsAsync<PublicRequestValidationException>(() => bookings.CreateAsync(actor,
+            command with { VerificationMode = "manager_exception" }, ct));
+        var inactive = new UserAccount { Id = Guid.CreateVersion7(), EmployeeId = "1234012", FullName = "Inactive GA",
+            Email = "inactive-ga@example.invalid", IsActive = false, Role = UserRole.Admin, DepartmentId = foreign.DepartmentId };
+        db.UserAccounts.Add(inactive);
+        await db.SaveChangesAsync(ct);
+        Assert.Empty(await bookings.EmployeesAsync(actor, inactive.EmployeeId, ct));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => bookings.CreateAsync(inactive.Id, command, ct));
+        await Assert.ThrowsAsync<PublicRequestValidationException>(() => bookings.CreateAsync(actor,
+            command with { EmployeeIds = [inactive.Id] }, ct));
+
+        var submissions = await Task.WhenAll(bookings.CreateAsync(actor, command, ct), bookings.CreateAsync(actor, command, ct));
+        Assert.Equal(submissions[0], submissions[1]);
+        var result = submissions[0];
+        Assert.Equal("pending_approval", result.Status);
+        await Assert.ThrowsAsync<GaAssignmentConflictException>(() => bookings.CreateAsync(actor, command with { Purpose = "Changed" }, ct));
+        var request = await db.TransportRequests.AsNoTracking().Include(x => x.Passengers).SingleAsync(x => x.Id == result.Id, ct);
+        Assert.Equal(actor, request.CreatedByAccountId);
+        Assert.Equal(employee.Id, request.RequesterAccountId);
+        Assert.Null(request.RequesterConfirmedAtUtc);
+        Assert.Equal(RequestOrigin.HrDirect, request.Origin);
+        Assert.Equal(2, request.Passengers.Count);
+        Assert.Equal(1, await db.WorkflowOutbox.CountAsync(x => x.TransportRequestId == result.Id, ct));
+        Assert.True(await processor.ProcessOneAsync(ct));
+        var review = sender.Sent[^1];
+        Assert.Equal("request.approval.requested", review.Event);
+        var token = Regex.Match(review.ActionUrl!.AbsoluteUri, "token=([A-Za-z0-9_-]+)").Groups[1].Value;
+        Assert.NotNull(await approval.ReadAsync(token, ct));
+
+        var tiger = command with { Key = Guid.NewGuid(), RequestType = "overtime" };
+        var before = await db.WorkflowOutbox.CountAsync(ct);
+        var rejectedGroup = await Assert.ThrowsAsync<PublicRequestValidationException>(() => bookings.CreateAsync(actor, tiger, ct));
+        Assert.Contains("employeeIds", rejectedGroup.Errors.Keys);
+        Assert.Equal(before, await db.WorkflowOutbox.CountAsync(ct));
+        var ot = await bookings.CreateAsync(actor, tiger with { EmployeeIds = [employee.Id] }, ct);
+        Assert.Equal("pending_ot_verification", ot.Status);
+        Assert.Null(await assignments.DetailAsync(actor, ot.Id, ct));
+        Assert.True(await processor.ProcessOneAsync(ct));
+        Assert.Equal("request.ot_verification.requested", sender.Sent[^1].Event);
+        var exception = await bookings.CreateAsync(actor, command with { Key = Guid.NewGuid(), RequestType = "overtime",
+            VerificationMode = "manager_exception" }, ct);
+        Assert.Equal("approved", exception.Status);
+        Assert.True(await processor.ProcessOneAsync(ct));
+        Assert.Equal("request.ot_assignment.ready.ga", sender.Sent[^1].Event);
+        var assignable = await assignments.DetailAsync(actor, exception.Id, ct);
+        Assert.Equal(2, assignable!.Riders.Count);
+        Assert.Contains((await bookings.ListAsync(actor, 1, ct)).Items, x => x.Id == result.Id);
+    }
+}

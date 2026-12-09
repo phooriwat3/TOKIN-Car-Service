@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { AlertTriangle, CheckCircle2, Trash2 } from "lucide-react";
 import { useApp } from "@/components/app-provider";
-import { Button, Card, Input } from "@/components/ui";
+import { Button, Card, Field, Input } from "@/components/ui";
 
 const CONFIRMATION = "DELETE ALL BOOKINGS";
 
@@ -78,14 +78,9 @@ export function AdminBookingDataControls() {
             This cannot be undone. Type <code className="rounded bg-white px-1.5 py-0.5 text-xs">{CONFIRMATION}</code> to continue.
           </p>
           <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center">
-            <Input
-              aria-label="Delete all bookings confirmation"
-              value={confirmation}
-              onChange={(event) => setConfirmation(event.target.value)}
-              placeholder={CONFIRMATION}
-              className="bg-white sm:max-w-sm"
-              autoComplete="off"
-            />
+            <Field label="Delete all bookings confirmation" className="w-full sm:max-w-sm">
+              <Input value={confirmation} onChange={(event) => setConfirmation(event.target.value)} placeholder={CONFIRMATION} autoComplete="off" />
+            </Field>
             <div className="flex gap-2">
               <Button
                 type="button"

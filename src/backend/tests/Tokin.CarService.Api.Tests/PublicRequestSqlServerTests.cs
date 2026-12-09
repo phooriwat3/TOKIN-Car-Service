@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Net;
+using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -23,7 +24,7 @@ using Xunit;
 
 namespace Tokin.CarService.Api.Tests;
 
-public sealed class PublicRequestSqlServerTests
+public sealed partial class PublicRequestSqlServerTests
 {
     private static readonly (string Action, string Reason, string Status)[] OtherDecisions =
     [
@@ -129,6 +130,16 @@ public sealed class PublicRequestSqlServerTests
         Assert.Equal(1, await verification.WorkflowOutbox.CountAsync());
         Assert.Equal(1, await verification.ApiIdempotencyRecords.CountAsync());
         Assert.Equal(1, await verification.PublicRequestAttempts.CountAsync());
+        var initialRevision = await verification.RequestRevisions.SingleAsync();
+        var historicalSnapshot = System.Text.Json.Nodes.JsonNode.Parse(initialRevision.SnapshotJson)!.AsObject();
+        historicalSnapshot["isImmediate"] = true;
+        historicalSnapshot["isLateOt"] = false;
+        historicalSnapshot["urgentReason"] = "Legacy reason";
+        initialRevision.SnapshotJson = historicalSnapshot.ToJsonString();
+        var replayRecord = await verification.ApiIdempotencyRecords.SingleAsync();
+        replayRecord.RequestHash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(initialRevision.SnapshotJson)));
+        await verification.SaveChangesAsync();
+        Assert.Equal(first, await service.SubmitAsync(command, key, fingerprint, CancellationToken.None));
         Assert.Equal(
             3,
             await verification.UserAccounts.CountAsync(
@@ -171,7 +182,7 @@ public sealed class PublicRequestSqlServerTests
         Assert.True(await processor.ProcessOneAsync(CancellationToken.None));
         var confirmationEmail = notificationSender.Sent[1];
         Assert.Equal("phooriwat.pungpech@yageo.com", confirmationEmail.RecipientEmail);
-        var match = Regex.Match(confirmationEmail.EmailBodyHtml, "token=([A-Za-z0-9_-]+)");
+        var match = Regex.Match(confirmationEmail.ActionUrl!.AbsoluteUri, "token=([A-Za-z0-9_-]+)");
         Assert.True(match.Success);
         var confirmationService = scope.ServiceProvider.GetRequiredService<IPublicRequestConfirmationService>();
         var confirmed = await confirmationService.ConfirmAsync(match.Groups[1].Value, CancellationToken.None);
@@ -197,18 +208,34 @@ public sealed class PublicRequestSqlServerTests
             x => x.Id == first.RequestId && x.Status == "Approved");
         var gaDetail = await gaService.DetailAsync(gaId, first.RequestId, CancellationToken.None);
         Assert.Equal("Approved", gaDetail?.Status);
+        var fleet = scope.ServiceProvider.GetRequiredService<IGaFleetService>();
+        var vehicle = await GaFleetSqlChecks.CreateVehicleAsync(fleet, gaId);
         var assigned = await gaService.AssignAsync(gaId, first.RequestId,
-            new GaAssignCommand(gaDetail!.RevisionNumber, "AB-1234", "Van", "Test Driver", "0812345678", "Test notes"),
+            new GaAssignCommand(gaDetail!.RevisionNumber, null, null, null, null, "Test notes", vehicle.Id),
             CancellationToken.None);
         Assert.Equal("Assigned", assigned?.Status);
         Assert.Contains("AB-1234", assigned!.LineMessage);
+        Assert.Equal(vehicle.Id, assigned.VehicleId);
+        Assert.Equal(string.Empty, assigned.DriverName);
+        await Assert.ThrowsAsync<PublicRequestValidationException>(() => gaService.RecordDispatchAsync(gaId, first.RequestId,
+            new GaDispatchCommand("sent"), CancellationToken.None));
+        await fleet.SaveDriverAsync(gaId, new(first.RequestId, null, "Test Driver", "0812345678"), CancellationToken.None);
+        var travelDate = DateOnly.ParseExact(assigned.UsingDate, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            gaService.ScheduleAsync(Guid.NewGuid(), travelDate, CancellationToken.None));
+        var schedule = await gaService.ScheduleAsync(gaId, travelDate, CancellationToken.None);
+        var trip = Assert.Single(schedule, item => item.Id == first.RequestId);
+        Assert.Equal("AB-1234", Assert.Single(trip.Units).LicensePlate);
+        Assert.Equal(vehicle.Id, Assert.Single(trip.Units).VehicleId);
+        Assert.DoesNotContain(await gaService.ScheduleAsync(gaId, travelDate.AddDays(1), CancellationToken.None),
+            item => item.Id == first.RequestId);
         await Assert.ThrowsAsync<GaAssignmentConflictException>(() =>
             gaService.AssignAsync(gaId, first.RequestId,
                 new GaAssignCommand(gaDetail.RevisionNumber, "XX-9999", "Car", "Other", "0800000000", null),
                 CancellationToken.None));
         Assert.True(await processor.ProcessOneAsync(CancellationToken.None));
         Assert.Equal("phooriwat.pungpech@yageo.com", notificationSender.Sent[^1].RecipientEmail);
-        Assert.Contains("AB-1234", notificationSender.Sent[^1].EmailBodyHtml);
+        Assert.Contains("AB-1234", notificationSender.Sent[^1].Message);
         Assert.False((await gaService.RecordDispatchAsync(gaId, first.RequestId,
             new GaDispatchCommand("copied"), CancellationToken.None))?.LineSent);
         Assert.True((await gaService.RecordDispatchAsync(gaId, first.RequestId,
@@ -257,10 +284,36 @@ public sealed class PublicRequestSqlServerTests
                 "/api/v1/ga/ot-assignments", null);
             Assert.Equal(HttpStatusCode.OK, authorizedOt.StatusCode);
 
+            using var bookingList = await SendSignedAsync("ga.admin@yageo.com", HttpMethod.Get,
+                "/api/v1/ga/bookings?page=1", null);
+            Assert.Equal(HttpStatusCode.OK, bookingList.StatusCode);
+            using var employees = await SendSignedAsync("ga.admin@yageo.com", HttpMethod.Get,
+                "/api/v1/ga/booking-employees?q=Approver", null);
+            Assert.Equal(HttpStatusCode.OK, employees.StatusCode);
+            using var staleBooking = await SendSignedAsync("ga.admin@yageo.com", HttpMethod.Post,
+                "/api/v1/ga/bookings", "{}", ageSeconds: 120);
+            Assert.Equal(HttpStatusCode.Unauthorized, staleBooking.StatusCode);
+            using var specialistBooking = await SendSignedAsync("approver@yageo.com", HttpMethod.Post,
+                "/api/v1/ga/bookings", "{}");
+            Assert.Equal(HttpStatusCode.Forbidden, specialistBooking.StatusCode);
+
+            using var fleetList = await SendSignedAsync("ga.admin@yageo.com", HttpMethod.Get, "/api/v1/ga/fleet", null);
+            Assert.Equal(HttpStatusCode.OK, fleetList.StatusCode);
+            Assert.Contains("AB-1234", await fleetList.Content.ReadAsStringAsync());
+            using var unsignedFleet = await client.PostAsJsonAsync("/api/v1/ga/fleet/providers", new { companyName = "Unsigned", active = true });
+            Assert.Equal(HttpStatusCode.Unauthorized, unsignedFleet.StatusCode);
+            using var forbiddenFleet = await SendSignedAsync("approver@yageo.com", HttpMethod.Post, "/api/v1/ga/fleet/providers", "{}");
+            Assert.Equal(HttpStatusCode.Forbidden, forbiddenFleet.StatusCode);
+            using var signedFleet = await SendSignedAsync("ga.admin@yageo.com", HttpMethod.Post, "/api/v1/ga/fleet/providers",
+                """{"companyName":"Gateway Provider","active":true}""");
+            Assert.Equal(HttpStatusCode.OK, signedFleet.StatusCode);
+            await GaNotificationSqlChecks.VerifyAsync(verification, first.RequestId,
+                (email, method, path, body) => SendSignedAsync(email, method, path, body));
+
             async Task<HttpResponseMessage> SendSignedAsync(
-                string email, HttpMethod method, string path, string? body, string? signedBody = null)
+                string email, HttpMethod method, string path, string? body, string? signedBody = null, int ageSeconds = 0)
             {
-                var timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(
+                var timestamp = DateTimeOffset.UtcNow.AddSeconds(-ageSeconds).ToUnixTimeSeconds().ToString(
                     System.Globalization.CultureInfo.InvariantCulture);
                 var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(signedBody ?? body ?? string.Empty)));
                 var canonical = $"{method.Method}\n{path}\n{hash}\n{timestamp}\n{email}";
@@ -283,7 +336,7 @@ public sealed class PublicRequestSqlServerTests
                 fingerprint,
                 CancellationToken.None);
             Assert.True(await processor.ProcessOneAsync(CancellationToken.None));
-            var nextConfirmation = Regex.Match(notificationSender.Sent[^1].EmailBodyHtml, "token=([A-Za-z0-9_-]+)");
+            var nextConfirmation = Regex.Match(notificationSender.Sent[^1].ActionUrl!.AbsoluteUri, "token=([A-Za-z0-9_-]+)");
             Assert.True(nextConfirmation.Success);
             Assert.NotNull(await confirmationService.ConfirmAsync(nextConfirmation.Groups[1].Value, CancellationToken.None));
             Assert.True(await processor.ProcessOneAsync(CancellationToken.None));
@@ -292,7 +345,7 @@ public sealed class PublicRequestSqlServerTests
             if (scenario.Action == "request_changes")
             {
                 var requesterNotice = Assert.Single(notices, x => x.RecipientEmail == "phooriwat.pungpech@yageo.com");
-                var manageLink = Regex.Match(requesterNotice.EmailBodyHtml, "token=([A-Za-z0-9_-]+)");
+                var manageLink = Regex.Match(requesterNotice.ActionUrl!.AbsoluteUri, "token=([A-Za-z0-9_-]+)");
                 Assert.True(manageLink.Success);
                 var manageToken = manageLink.Groups[1].Value;
                 var changeService = scope.ServiceProvider.GetRequiredService<IPublicRequestChangeService>();
@@ -302,7 +355,7 @@ public sealed class PublicRequestSqlServerTests
                 var correctedCommand = new PublicRequestChangeCommand(
                     manageToken, editable!.UsingDate, editable.StartTime, editable.EndTime,
                     editable.PickupLocation, "Corrected destination", editable.Purpose,
-                    editable.MeetingPoint, editable.WithStaff, editable.ImmediateReason,
+                    editable.MeetingPoint, editable.WithStaff,
                     ["Updated passenger"]);
                 await Assert.ThrowsAsync<PublicRequestValidationException>(() =>
                     changeService.ResubmitAsync(correctedCommand with { UsingDate = "2000-01-01" }, CancellationToken.None));
@@ -315,7 +368,7 @@ public sealed class PublicRequestSqlServerTests
                 Assert.Null(await changeService.ResubmitAsync(correctedCommand, CancellationToken.None));
                 Assert.True(await processor.ProcessOneAsync(CancellationToken.None));
                 Assert.Equal("approver@yageo.com", notificationSender.Sent[^1].RecipientEmail);
-                var newApprovalLink = Regex.Match(notificationSender.Sent[^1].EmailBodyHtml, "token=([A-Za-z0-9_-]+)");
+                var newApprovalLink = Regex.Match(notificationSender.Sent[^1].ActionUrl!.AbsoluteUri, "token=([A-Za-z0-9_-]+)");
                 Assert.True(newApprovalLink.Success);
                 Assert.Equal("Corrected destination", (await approvalService.ReadAsync(
                     newApprovalLink.Groups[1].Value, CancellationToken.None))?.Destination);
@@ -327,7 +380,7 @@ public sealed class PublicRequestSqlServerTests
 
         var otCommand = command with
         {
-            RequestType = "overtime", Approver = null, TigerSpaceConfirmed = true,
+            RequestType = "overtime", Approver = null, TigerSpaceConfirmed = true, StartTime = "12:00", EndTime = "19:00",
             OvertimeEmployees =
             [
                 new PublicOvertimeRiderInput("7654321", "Test OT Rider", "rider@yageo.com",
@@ -338,14 +391,14 @@ public sealed class PublicRequestSqlServerTests
         };
         var ot = await service.SubmitAsync(otCommand, "sql-integration-ot-0001", fingerprint, CancellationToken.None);
         Assert.True(await processor.ProcessOneAsync(CancellationToken.None));
-        var otConfirmation = Regex.Match(notificationSender.Sent[^1].EmailBodyHtml, "token=([A-Za-z0-9_-]+)");
+        var otConfirmation = Regex.Match(notificationSender.Sent[^1].ActionUrl!.AbsoluteUri, "token=([A-Za-z0-9_-]+)");
         Assert.True(otConfirmation.Success);
         Assert.Equal("PendingOtVerification", (await confirmationService.ConfirmAsync(
             otConfirmation.Groups[1].Value, CancellationToken.None))?.Status);
         Assert.True(await processor.ProcessOneAsync(CancellationToken.None));
         Assert.Equal("ga@example.invalid", notificationSender.Sent[^1].RecipientEmail);
-        Assert.Contains("/admin/ot-verification", notificationSender.Sent[^1].EmailBodyHtml);
-        Assert.DoesNotContain("token=", notificationSender.Sent[^1].EmailBodyHtml);
+        Assert.Equal("/admin/ot-verification", notificationSender.Sent[^1].ActionUrl?.AbsolutePath);
+        Assert.Equal(string.Empty, notificationSender.Sent[^1].ActionUrl?.Query);
         var otQueue = await gaService.ListOtAsync(gaId, 1, CancellationToken.None);
         Assert.Contains(otQueue.Items, x => x.Id == ot.RequestId);
         var otDetail = await gaService.OtDetailAsync(gaId, ot.RequestId, CancellationToken.None);
@@ -367,7 +420,7 @@ public sealed class PublicRequestSqlServerTests
             gaService.VerifyOtAsync(gaId, ot.RequestId,
                 new GaOtVerifyCommand(otDetail.RevisionNumber, "verified", null), CancellationToken.None));
         Assert.True(await processor.ProcessOneAsync(CancellationToken.None));
-        Assert.Contains("not found", notificationSender.Sent[^1].EmailBodyHtml, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("not found", notificationSender.Sent[^1].Message, StringComparison.OrdinalIgnoreCase);
         var verified = await gaService.VerifyOtAsync(gaId, ot.RequestId,
             new GaOtVerifyCommand(notFound!.RevisionNumber, "verified", "Matched Tiger Space."),
             CancellationToken.None);
@@ -376,7 +429,7 @@ public sealed class PublicRequestSqlServerTests
         Assert.DoesNotContain((await gaService.ListOtAsync(gaId, 1, CancellationToken.None)).Items,
             x => x.Id == ot.RequestId);
         Assert.True(await processor.ProcessOneAsync(CancellationToken.None));
-        Assert.Contains("approved", notificationSender.Sent[^1].EmailBodyHtml, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("approved", notificationSender.Sent[^1].Message, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(4, await verification.RequestRevisions.CountAsync(x => x.TransportRequestId == ot.RequestId));
 
         var otAssignmentService = scope.ServiceProvider.GetRequiredService<IGaOtAssignmentService>();
@@ -401,7 +454,7 @@ public sealed class PublicRequestSqlServerTests
         var otAssigned = await otAssignmentService.AssignAsync(gaId, ot.RequestId,
             new GaOtAssignCommand(otAssignmentDetail.RevisionNumber,
             [
-                new GaOtAssignUnitCommand("AB-1234", "Van", "Driver A", "0812345678", [firstRiderId]),
+                new GaOtAssignUnitCommand(null, null, null, null, [firstRiderId], vehicle.Id),
                 new GaOtAssignUnitCommand("CD-5678", "Car", "Driver B", "0898765432", [secondRiderId]),
             ], "Two routes"), CancellationToken.None);
         Assert.Equal("Assigned", otAssigned?.Status);
@@ -418,8 +471,14 @@ public sealed class PublicRequestSqlServerTests
                         [firstRiderId, secondRiderId])], null), CancellationToken.None));
         Assert.True(await processor.ProcessOneAsync(CancellationToken.None));
         Assert.Equal("phooriwat.pungpech@yageo.com", notificationSender.Sent[^1].RecipientEmail);
-        Assert.Contains("AB-1234", notificationSender.Sent[^1].EmailBodyHtml);
-        Assert.Contains("CD-5678", notificationSender.Sent[^1].EmailBodyHtml);
+        Assert.Contains("AB-1234", notificationSender.Sent[^1].Message);
+        Assert.Contains("CD-5678", notificationSender.Sent[^1].Message);
+        Assert.Contains("driver pending", notificationSender.Sent[^1].Message);
+        Assert.Equal(vehicle.Id, otAssigned.Units[0].VehicleId);
+        Assert.Equal(string.Empty, otAssigned.Units[0].DriverName);
+        await Assert.ThrowsAsync<GaAssignmentConflictException>(() => fleet.SaveDriverAsync(gaId,
+            new(ot.RequestId, otAssigned.Units[0].Id, "Driver B", null), CancellationToken.None));
+        await fleet.SaveDriverAsync(gaId, new(ot.RequestId, otAssigned.Units[0].Id, "Driver A", "0812345678"), CancellationToken.None);
         Assert.False((await otAssignmentService.RecordDispatchAsync(gaId, ot.RequestId,
             otAssigned.Units[0].Id, new GaDispatchCommand("copied"), CancellationToken.None))?.Units[0].LineSent);
         Assert.True((await otAssignmentService.RecordDispatchAsync(gaId, ot.RequestId,
@@ -430,11 +489,11 @@ public sealed class PublicRequestSqlServerTests
             otAssigned.Units[0].Id, new GaDispatchCommand("sent"), CancellationToken.None);
         Assert.Equal(2, await verification.DriverDispatchEvents.CountAsync(x =>
             x.TransportRequestId == ot.RequestId && x.Action == DriverDispatchAction.Sent));
-        Assert.Equal(5, await verification.RequestRevisions.CountAsync(x => x.TransportRequestId == ot.RequestId));
+        Assert.Equal(6, await verification.RequestRevisions.CountAsync(x => x.TransportRequestId == ot.RequestId));
         var rejectedOt = await service.SubmitAsync(otCommand with { Purpose = "Unapproved OT work" },
             "sql-integration-ot-reject-0001", fingerprint, CancellationToken.None);
         Assert.True(await processor.ProcessOneAsync(CancellationToken.None));
-        var rejectedConfirmation = Regex.Match(notificationSender.Sent[^1].EmailBodyHtml, "token=([A-Za-z0-9_-]+)");
+        var rejectedConfirmation = Regex.Match(notificationSender.Sent[^1].ActionUrl!.AbsoluteUri, "token=([A-Za-z0-9_-]+)");
         Assert.True(rejectedConfirmation.Success);
         Assert.NotNull(await confirmationService.ConfirmAsync(rejectedConfirmation.Groups[1].Value, CancellationToken.None));
         Assert.True(await processor.ProcessOneAsync(CancellationToken.None));
@@ -445,17 +504,17 @@ public sealed class PublicRequestSqlServerTests
         Assert.Equal("Rejected", rejected?.Status);
         Assert.Equal("Rejected", rejected?.VerificationStatus);
         Assert.True(await processor.ProcessOneAsync(CancellationToken.None));
-        Assert.Contains("OT entry was declined.", notificationSender.Sent[^1].EmailBodyHtml);
+        Assert.Contains("OT entry was declined.", notificationSender.Sent[^1].Message);
 
         await service.SubmitAsync(
             command with { Destination = "Inactive approver destination" },
             "sql-integration-inactive-0001", fingerprint, CancellationToken.None);
         Assert.True(await processor.ProcessOneAsync(CancellationToken.None));
-        var finalConfirmation = Regex.Match(notificationSender.Sent[^1].EmailBodyHtml, "token=([A-Za-z0-9_-]+)");
+        var finalConfirmation = Regex.Match(notificationSender.Sent[^1].ActionUrl!.AbsoluteUri, "token=([A-Za-z0-9_-]+)");
         Assert.True(finalConfirmation.Success);
         Assert.NotNull(await confirmationService.ConfirmAsync(finalConfirmation.Groups[1].Value, CancellationToken.None));
         Assert.True(await processor.ProcessOneAsync(CancellationToken.None));
-        var finalApproval = Regex.Match(notificationSender.Sent[^1].EmailBodyHtml, "token=([A-Za-z0-9_-]+)");
+        var finalApproval = Regex.Match(notificationSender.Sent[^1].ActionUrl!.AbsoluteUri, "token=([A-Za-z0-9_-]+)");
         Assert.True(finalApproval.Success);
         var approverId = Guid.Parse("019a2aa0-0000-7000-8000-000000000002");
         await verification.DepartmentApprovers
@@ -471,6 +530,10 @@ public sealed class PublicRequestSqlServerTests
         clock.Advance(TimeSpan.FromHours(73));
         Assert.Null(await approvalService.ReadAsync(finalApproval.Groups[1].Value, CancellationToken.None));
 
+        await VerifyAssistedBookingsAsync(scope.ServiceProvider, verification, processor, notificationSender, gaId, approverId);
+        await GaFleetSqlChecks.VerifyHistoryAsync(fleet, gaService, otAssignmentService, verification, vehicle,
+            gaId, first.RequestId, ot.RequestId, rejectedOt.RequestId);
+
         async Task<WorkflowNotification[]> DecideAndVerifyAsync(
             WorkflowNotification notification,
             string action,
@@ -478,7 +541,7 @@ public sealed class PublicRequestSqlServerTests
             string expectedStatus,
             string expectedNumber)
         {
-            var link = Regex.Match(notification.EmailBodyHtml, "token=([A-Za-z0-9_-]+)");
+            var link = Regex.Match(notification.ActionUrl!.AbsoluteUri, "token=([A-Za-z0-9_-]+)");
             Assert.True(link.Success);
             var approvalToken = link.Groups[1].Value;
             var preview = await approvalService.ReadAsync(approvalToken, CancellationToken.None);

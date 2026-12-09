@@ -1,5 +1,8 @@
 # Phase 4 Teams approval proof of concept
 
+This page records the original proof of concept. For current Teams-only
+delivery settings, use the [workflow outbox runbook](WORKFLOW_OUTBOX_OPERATIONS.md).
+
 ## Scope and success condition
 
 Create one staging Power Automate workflow that sends the generated TOKIN

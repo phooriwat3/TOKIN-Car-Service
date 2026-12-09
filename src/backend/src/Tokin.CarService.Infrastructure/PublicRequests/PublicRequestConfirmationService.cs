@@ -91,53 +91,63 @@ internal sealed class PublicRequestConfirmationService(
                 CreatedAtUtc = utcNow,
             });
             request.RevisionNumber++;
-            IssuedActionToken? approvalToken = null;
-            Guid? approvalTokenId = null;
-            if (request.Status == TransportRequestStatus.PendingApproval
-                && request.ApproverAccountId.HasValue
-                && !string.IsNullOrWhiteSpace(request.ApproverEmail))
-            {
-                approvalToken = tokenService.Issue("approver-decision:v1");
-                approvalTokenId = Guid.CreateVersion7();
-                db.RequestAccessTokens.Add(new RequestAccessToken
-                {
-                    Id = approvalTokenId.Value,
-                    TransportRequestId = request.Id,
-                    TokenType = AccessTokenType.Approval,
-                    TokenHash = approvalToken.TokenHash,
-                    RevisionNumber = request.RevisionNumber,
-                    SubjectEmail = request.ApproverEmail,
-                    ExpiresAtUtc = utcNow.AddHours(72),
-                    CreatedAtUtc = utcNow,
-                });
-            }
-            db.WorkflowOutbox.Add(new WorkflowOutboxMessage
-            {
-                Id = Guid.CreateVersion7(),
-                TransportRequestId = request.Id,
-                EventType = request.RequestType == TransportRequestType.Overtime
-                    ? "request.ot_verification.requested"
-                    : "request.approval.requested",
-                DeduplicationKey = $"post-confirmation:{request.Id:N}:{request.WorkflowVersion}",
-                PayloadJson = JsonSerializer.Serialize(new
-                {
-                    requestId = request.Id,
-                    approvalTokenId,
-                    protectedToken = approvalToken?.ProtectedToken,
-                }),
-                Status = OutboxStatus.Pending,
-                MaxAttempts = 8,
-                AvailableAtUtc = utcNow,
-                CorrelationId = Guid.CreateVersion7(),
-                CreatedAtUtc = utcNow,
-                UpdatedAtUtc = utcNow,
-            });
+            QueueReview(db, request, tokenService, utcNow);
 
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return new ConfirmPublicRequestResult(
                 request.BookingNumber,
                 request.Status.ToString());
+        });
+    }
+
+    internal static void QueueReview(CarServiceDbContext db, TransportRequest request,
+        ISecureActionTokenService tokenService, DateTimeOffset utcNow)
+    {
+        IssuedActionToken? approvalToken = null;
+        Guid? approvalTokenId = null;
+        if (request.Status == TransportRequestStatus.PendingApproval
+            && request.ApproverAccountId.HasValue
+            && !string.IsNullOrWhiteSpace(request.ApproverEmail))
+        {
+            approvalToken = tokenService.Issue("approver-decision:v1");
+            approvalTokenId = Guid.CreateVersion7();
+            db.RequestAccessTokens.Add(new RequestAccessToken
+            {
+                Id = approvalTokenId.Value,
+                TransportRequestId = request.Id,
+                TokenType = AccessTokenType.Approval,
+                TokenHash = approvalToken.TokenHash,
+                RevisionNumber = request.RevisionNumber,
+                SubjectEmail = request.ApproverEmail,
+                ExpiresAtUtc = utcNow.AddHours(72),
+                CreatedAtUtc = utcNow,
+            });
+        }
+        db.WorkflowOutbox.Add(new WorkflowOutboxMessage
+        {
+            Id = Guid.CreateVersion7(),
+            TransportRequestId = request.Id,
+            EventType = request.Status switch
+            {
+                TransportRequestStatus.Approved => "request.ot_assignment.ready.ga",
+                TransportRequestStatus.PendingOtVerification => "request.ot_verification.requested",
+                TransportRequestStatus.PendingApproval => "request.approval.requested",
+                _ => throw new InvalidOperationException("The booking has no review workflow."),
+            },
+            DeduplicationKey = $"post-confirmation:{request.Id:N}:{request.WorkflowVersion}",
+            PayloadJson = JsonSerializer.Serialize(new
+            {
+                requestId = request.Id,
+                approvalTokenId,
+                protectedToken = approvalToken?.ProtectedToken,
+            }),
+            Status = OutboxStatus.Pending,
+            MaxAttempts = 8,
+            AvailableAtUtc = utcNow,
+            CorrelationId = Guid.CreateVersion7(),
+            CreatedAtUtc = utcNow,
+            UpdatedAtUtc = utcNow,
         });
     }
 }

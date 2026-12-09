@@ -62,13 +62,6 @@ export function canAccessDrpOverride(role: Role): boolean {
 }
 
 /**
- * Checks if the role can submit priority or executive bypass requests.
- */
-export function canSubmitPriorityRequest(role: Role): boolean {
-  return role === "admin" || role === "executive";
-}
-
-/**
  * Sanitizes a Booking object for presentation based on the viewing user's role.
  * Enforces Thailand PDPA principles: least-privilege exposure of sensitive contact data.
  */

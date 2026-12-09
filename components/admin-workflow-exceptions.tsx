@@ -107,7 +107,7 @@ export function AdminWorkflowExceptions() {
     return (
       <Card className="flex items-center gap-3 border-brand-100 bg-white p-4 text-sm text-slate-600">
         <RefreshCw size={17} className="animate-spin text-brand-600" />
-        Checking email and Teams delivery status...
+        Checking Teams delivery status...
       </Card>
     );
   }
@@ -120,7 +120,7 @@ export function AdminWorkflowExceptions() {
           <div>
             <p className="text-sm font-bold text-emerald-950">Workflow delivery is healthy</p>
             <p className="mt-0.5 text-xs text-emerald-800">
-              No failed email or Teams messages in the latest 100 events{pendingCount ? `; ${pendingCount} currently queued` : ""}.
+              No failed Teams messages in the latest 100 events{pendingCount ? `; ${pendingCount} currently queued` : ""}.
             </p>
           </div>
         </div>
@@ -143,7 +143,7 @@ export function AdminWorkflowExceptions() {
               {failures.length} delivery exception{failures.length === 1 ? "" : "s"} need attention
             </p>
             <p className="mt-0.5 text-xs text-amber-900">
-              Review failed email or Teams events and queue a controlled retry.
+              Review failed Teams events and queue a controlled retry.
             </p>
           </div>
         </div>

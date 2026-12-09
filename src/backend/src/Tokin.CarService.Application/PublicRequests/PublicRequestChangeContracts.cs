@@ -13,7 +13,6 @@ public sealed record PublicRequestChangeAccess(
     string Purpose,
     string MeetingPoint,
     bool WithStaff,
-    string? ImmediateReason,
     IReadOnlyList<string> Passengers);
 
 public sealed record PublicRequestChangeCommand(
@@ -26,7 +25,6 @@ public sealed record PublicRequestChangeCommand(
     string? Purpose,
     string? MeetingPoint,
     bool WithStaff,
-    string? ImmediateReason,
     IReadOnlyList<string>? Passengers);
 
 public sealed record PublicRequestChangeResult(string RequestNo, string Status);

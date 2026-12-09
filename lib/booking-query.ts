@@ -29,7 +29,6 @@ export interface BookingListQuery {
   dateTo: string | null;
   requestType: RequestType | null;
   assignmentStatus: "assigned" | "unassigned" | null;
-  urgent: boolean;
   otVerification: boolean;
 }
 function positiveInteger(value: string | null, fallback: number) {
@@ -72,7 +71,6 @@ export function parseBookingListQuery(searchParams: URLSearchParams): BookingLis
     assignmentStatus: ["assigned", "unassigned"].includes(assignmentValue ?? "")
       ? (assignmentValue as "assigned" | "unassigned")
       : null,
-    urgent: searchParams.get("urgent") === "true",
     otVerification: searchParams.get("otVerification") === "true",
   };
 }

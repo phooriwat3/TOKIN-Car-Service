@@ -1,18 +1,20 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
-  CalendarDays,
   Car,
-  Clock3,
+  CheckCircle2,
   Download,
   MapPin,
   Phone,
   UserRound,
 } from "lucide-react";
 import { Card } from "@/components/ui";
-import { BrandLogo } from "@/components/brand";
+import { PublicFooter, PublicHeader } from "@/components/brand";
 import { loadPublicAssignment } from "@/lib/public-assignment";
-import { DigitalTransportTicket } from "@/components/transport-booking-ui";
+import { EmployeeTripOverview } from "@/components/employee-trip-overview";
+import { statusLabel } from "@/lib/business";
+import { buildGoogleMapsUrl } from "@/components/google-map-links";
 
 export default async function AssignmentPage({
   searchParams,
@@ -25,12 +27,15 @@ export default async function AssignmentPage({
   if (!result.assignment) {
     return (
       <Page>
-        <Card className="p-10 text-center">
+        <Card className="mx-auto max-w-md p-5 text-center sm:p-7">
           <AlertTriangle className="mx-auto text-amber-600" size={36} />
           <h1 className="mt-3 text-xl font-bold">Assignment unavailable</h1>
           <p className="mt-2 text-sm text-gray-600">
             {result.error || "Unable to load assignment."}
           </p>
+          <Link href="/request/track" className="mt-4 inline-flex min-h-11 items-center rounded-md bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700">
+            Open a different link
+          </Link>
         </Card>
       </Page>
     );
@@ -38,70 +43,52 @@ export default async function AssignmentPage({
 
   const assignment = result.assignment;
   const pdfUrl = `/api/request/assignment/pdf?token=${encodeURIComponent(token || "")}`;
-  const directionsUrl = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(assignment.pickupLocation)}&destination=${encodeURIComponent(assignment.destination)}`;
+  const directionsUrl = buildGoogleMapsUrl("directions", assignment.pickupLocation, assignment.destination);
 
   return (
     <Page>
-      <DigitalTransportTicket
-        requestNo={assignment.requestNo}
-        serviceLabel="TOKIN transport assignment"
-        statusLabel="Vehicle assigned"
-        origin={assignment.pickupLocation}
-        destination={assignment.destination}
-        date={assignment.usingDate}
-        time={`${assignment.startTime} – ${assignment.endTime}`}
-      >
-        <div className="grid overflow-hidden rounded-lg border border-line sm:grid-cols-3">
-          <Summary
-            icon={<CalendarDays size={18} />}
-            label="Using date"
-            value={assignment.usingDate}
-          />
-          <Summary
-            icon={<Clock3 size={18} />}
-            label="Pickup time"
-            value={`${assignment.startTime} - ${assignment.endTime}`}
-          />
-          <Summary
-            icon={<UserRound size={18} />}
-            label="Passengers"
-            value={String(assignment.numPassengers)}
-          />
+      <header className="mb-5 flex flex-wrap items-end justify-between gap-3 sm:mb-6">
+        <div>
+          <p className="text-sm font-semibold text-brand-700">{assignment.requestNo}</p>
+          <h1 className="mt-1 text-[30px] font-bold leading-tight tracking-tight sm:text-[36px]">Trip assignment</h1>
         </div>
-        <div className="mt-5 border-t border-line pt-5">
-          <Info label="Purpose" value={assignment.purpose} />
-        </div>
-      </DigitalTransportTicket>
+        <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-sm font-semibold text-emerald-900">
+          <CheckCircle2 size={16} aria-hidden="true" />
+          {assignment.status === "assigned" ? "Vehicle assigned" : statusLabel(assignment.status)}
+        </span>
+      </header>
+      <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:gap-6">
+        <div className="min-w-0">
 
       {assignment.transportUnits?.length ? (
-        <div className="mt-5 space-y-4">
+        <div className="space-y-4">
           <h2 className="font-bold">
             Vehicles and drivers ({assignment.transportUnits.length})
           </h2>
           {assignment.transportUnits.map((unit, index) => (
-            <div key={index} className="grid gap-5 md:grid-cols-2">
-              <Card className="border-l-4 border-l-brand p-6">
+            <div key={unit.unitId || index} className="grid gap-3 sm:grid-cols-2">
+              <Card className="min-w-0 p-4">
                 <div className="flex items-center gap-2 text-brand">
                   <Car size={20} />
                   <h3 className="font-bold">Vehicle {index + 1}</h3>
                 </div>
-                <p className="mt-4 text-xl font-bold">{unit.licensePlate}</p>
+                <p className="mt-2 break-words text-lg font-semibold">{unit.licensePlate}</p>
                 <p className="mt-1 text-sm text-gray-600">
                   {unit.brand} {unit.vehicleType}
                 </p>
               </Card>
-              <Card className="border-l-4 border-l-accent p-6">
+              <Card className="min-w-0 p-4">
                 <div className="flex items-center gap-2 text-brand">
                   <UserRound size={20} />
                   <h3 className="font-bold">Driver {index + 1}</h3>
                 </div>
-                <p className="mt-4 text-xl font-bold">{unit.driverName}</p>
-                <p className="mt-2 flex items-center gap-2 text-sm text-gray-600">
-                  <Phone size={15} />
+                <p className="mt-2 break-words text-lg font-semibold">{unit.driverName || "Driver pending"}</p>
+                <p className="mt-1 flex items-center gap-2 break-all text-sm text-gray-600">
+                  <Phone size={15} className="shrink-0" aria-hidden="true" />
                   {unit.driverPhone || "-"}
                 </p>
               </Card>
-              <Card className="p-6 md:col-span-2">
+              <Card className="min-w-0 p-4 sm:col-span-2">
                 <div className="flex items-center gap-2 text-brand">
                   <UserRound size={20} />
                   <h3 className="font-bold">
@@ -122,7 +109,7 @@ export default async function AssignmentPage({
                     return (
                       <div
                         key={employeeId}
-                        className="rounded-lg bg-blue-50 p-3 text-sm"
+                        className="min-w-0 break-words rounded-md bg-slate-50 p-3 text-sm"
                       >
                         <p className="font-semibold">
                           {employee?.employee_name || passenger?.name || employeeId}
@@ -139,13 +126,13 @@ export default async function AssignmentPage({
           ))}
         </div>
       ) : (
-        <div className="mt-5 grid gap-5 md:grid-cols-2">
-          <Card className="border-l-4 border-l-brand p-6">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Card className="min-w-0 p-4">
             <div className="flex items-center gap-2 text-brand">
               <Car size={20} />
               <h2 className="font-bold">Vehicle</h2>
             </div>
-            <p className="mt-4 text-xl font-bold">
+            <p className="mt-2 break-words text-lg font-semibold">
               {assignment.vehicle.licensePlate}
             </p>
             <p className="mt-1 text-sm text-gray-600">
@@ -157,14 +144,14 @@ export default async function AssignmentPage({
               </p>
             )}
           </Card>
-          <Card className="border-l-4 border-l-accent p-6">
+          <Card className="min-w-0 p-4">
             <div className="flex items-center gap-2 text-brand">
               <UserRound size={20} />
               <h2 className="font-bold">Driver</h2>
             </div>
-            <p className="mt-4 text-xl font-bold">{assignment.driver.name}</p>
-            <p className="mt-2 flex items-center gap-2 text-sm text-gray-600">
-              <Phone size={15} />
+            <p className="mt-2 break-words text-lg font-semibold">{assignment.driver.name || "Driver pending"}</p>
+            <p className="mt-1 flex items-center gap-2 break-all text-sm text-gray-600">
+              <Phone size={15} className="shrink-0" aria-hidden="true" />
               {assignment.driver.phone || "-"}
             </p>
           </Card>
@@ -172,35 +159,49 @@ export default async function AssignmentPage({
       )}
 
       {assignment.notes && (
-        <Card className="mt-5 bg-amber-50 p-6">
+        <Card className="mt-4 bg-amber-50 p-4">
           <h2 className="font-bold text-amber-900">Assignment notes</h2>
-          <p className="mt-2 whitespace-pre-wrap text-sm text-amber-950">
+          <p className="mt-2 whitespace-pre-wrap break-words text-sm text-amber-950">
             {assignment.notes}
           </p>
         </Card>
       )}
 
-      <Card className="mt-5 p-6">
+      <Card className="mt-4 p-4">
         <div className="grid gap-4 sm:grid-cols-2">
           <Info label="Requester" value={assignment.requester.name} />
           <Info label="Department" value={assignment.requester.department} />
+          <Info label="Passengers" value={String(assignment.numPassengers)} />
+          <Info label="Purpose" value={assignment.purpose} />
         </div>
+      </Card>
+        </div>
+        <div className="order-first min-w-0 lg:order-last">
+          <EmployeeTripOverview
+            service={assignment.requestType === "overtime" ? "Overtime transport" : "Off-site booking"}
+            pickup={assignment.pickupLocation}
+            destination={assignment.destination}
+            date={assignment.usingDate}
+            startTime={assignment.startTime}
+            endTime={assignment.endTime}
+            title="Confirmed trip"
+          />
         <div className="mt-6 flex flex-wrap gap-3">
-          <a
-            href={pdfUrl}
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-brand px-4 text-sm font-semibold text-white hover:bg-[#194786]"
-          >
-            <Download size={17} />
-            Download PDF
-          </a>
           <a
             href={directionsUrl}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-line bg-white px-4 text-sm font-semibold text-ink hover:bg-gray-50"
+            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700"
           >
-            <MapPin size={17} />
+            <MapPin size={17} aria-hidden="true" />
             Get directions
+          </a>
+          <a
+            href={pdfUrl}
+            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border border-line bg-white px-4 text-sm font-semibold text-ink hover:bg-canvas"
+          >
+            <Download size={17} aria-hidden="true" />
+            Download PDF
           </a>
         </div>
         {result.expiresAt && (
@@ -212,47 +213,21 @@ export default async function AssignmentPage({
             .
           </p>
         )}
-      </Card>
+        </div>
+      </div>
     </Page>
   );
 }
 
 function Page({ children }: { children: ReactNode }) {
   return (
-    <main className="min-h-screen border-t-4 border-t-brand-900 bg-[radial-gradient(circle_at_top_right,rgba(218,234,249,0.72),transparent_34%),var(--canvas)] px-4 py-6 text-ink sm:py-10">
-      <div className="mx-auto max-w-4xl">
-        <div className="mb-7 flex items-center gap-3">
-          <div className="flex h-11 items-center rounded-lg border border-slate-200 bg-white px-2 shadow-xs">
-            <BrandLogo compact />
-          </div>
-          <div>
-            <p className="font-bold">TOKIN Transport</p>
-            <p className="text-xs text-gray-500">Secure assignment document</p>
-          </div>
-        </div>
+    <main className="flex min-h-screen flex-col bg-white text-ink">
+      <PublicHeader context="Secure assignment document" employeeWorkspace currentPath="/request/track" />
+      <div className="mx-auto w-full min-w-0 max-w-[1200px] flex-1 px-4 py-5 sm:px-6 sm:py-7">
         {children}
       </div>
+      <PublicFooter employeeWorkspace />
     </main>
-  );
-}
-
-function Summary({
-  icon,
-  label,
-  value,
-}: {
-  icon: ReactNode;
-  label: string;
-  value: string;
-}) {
-  return (
-    <div className="bg-blue-50 p-5">
-      <div className="flex items-center gap-2 text-brand">
-        {icon}
-        <p className="text-xs font-semibold uppercase">{label}</p>
-      </div>
-      <p className="mt-2 font-bold text-ink">{value || "-"}</p>
-    </div>
   );
 }
 
@@ -260,7 +235,7 @@ function Info({ label, value }: { label: string; value: string }) {
   return (
     <div>
       <p className="text-xs font-semibold uppercase text-gray-500">{label}</p>
-      <p className="mt-1 text-sm">{value || "-"}</p>
+      <p className="mt-1 break-words text-sm">{value || "-"}</p>
     </div>
   );
 }

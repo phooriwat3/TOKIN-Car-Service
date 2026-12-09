@@ -59,7 +59,7 @@ Deno.serve(async (request) => {
       ? { licensePlate: primaryManualUnit.licensePlate, brand: primaryManualUnit.brand, model: primaryManualUnit.vehicleType, color: '', capacity: 0 }
       : { licensePlate: vehicle.license_plate, brand: vehicle.brand, model: vehicle.model, color: vehicle.color ?? '', capacity: vehicle.capacity };
     const publicDriver = primaryManualUnit
-      ? { name: primaryManualUnit.driverName, phone: primaryManualUnit.driverPhone ?? '' }
+      ? { name: primaryManualUnit.driverName || "Driver pending", phone: primaryManualUnit.driverPhone ?? '' }
       : { name: driver.full_name, phone: driver.phone ?? '' };
 
     await db.from('request_access_tokens')

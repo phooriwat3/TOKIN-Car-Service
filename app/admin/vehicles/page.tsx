@@ -1,4 +1,7 @@
-import { AdminDailyTransportSetup } from "@/components/admin-daily-transport-setup";
+import { FleetDirectory } from "@/components/fleet-directory";
+import { sqlServerBackendEnabled } from "@/lib/sqlserver-backend";
+
+export const dynamic = "force-dynamic";
 export default function Page() {
-  return <AdminDailyTransportSetup />;
+  return <FleetDirectory mode="vehicles" sqlServer={sqlServerBackendEnabled()} />;
 }

@@ -223,11 +223,11 @@ export function TigerSpaceReportImport() {
   };
 
   return (
-    <Card className="mb-6 overflow-hidden border-l-4 border-l-sky-500">
-      <div className="flex flex-col gap-4 border-b border-line bg-sky-50/60 p-5 sm:flex-row sm:items-start sm:justify-between">
+    <Card className="mb-6 overflow-hidden border-l-4 border-l-brand-500">
+      <div className="flex flex-col gap-4 border-b border-line bg-surface-2 p-5 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <FileSpreadsheet className="text-sky-700" size={20} />
+            <FileSpreadsheet className="text-brand-700" size={20} />
             <h2 className="font-bold text-ink">Tiger Space report matching</h2>
           </div>
           <p className="mt-1 max-w-3xl text-sm leading-6 text-gray-600">
@@ -259,7 +259,7 @@ export function TigerSpaceReportImport() {
             <Metric label="Report rows" value={reportRows.length} />
             <Metric label="Exact matches" value={exactCount} tone="text-success" />
             <Metric label="Needs review" value={reviewCount} tone="text-amber-700" />
-            <Metric label="Not found yet" value={missingCount} tone="text-sky-700" />
+            <Metric label="Not found yet" value={missingCount} tone="text-ink" />
           </div>
 
           <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">

@@ -64,6 +64,8 @@ describe("Teams approval Adaptive Card", () => {
 
   it("does not place callback secrets or raw token fields in card data", () => {
     const serialized = JSON.stringify(approvalAdaptiveCard(input));
+    expect(serialized).not.toContain("URGENT REQUEST");
+    expect(serialized).not.toContain(input.urgentReason);
     expect(serialized).not.toContain("callbackSecret");
     expect(serialized).not.toContain("approvalToken");
     expect(serialized).not.toContain("serviceRole");

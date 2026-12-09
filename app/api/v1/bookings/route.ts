@@ -87,7 +87,6 @@ export async function GET(request: Request) {
       dateTo,
       requestType,
       assignmentStatus,
-      urgent,
       otVerification,
     } = parseBookingListQuery(searchParams);
     const offset = (page - 1) * limit;
@@ -126,7 +125,6 @@ export async function GET(request: Request) {
       query = query.not("vehicle_assignments", "is", null);
     if (assignmentStatus === "unassigned")
       query = query.is("vehicle_assignments", null);
-    if (urgent) query = query.eq("urgent", true);
     if (otVerification) query = query.eq("status", "pending_ot_verification");
 
     if (search) {

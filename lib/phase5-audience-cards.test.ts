@@ -7,7 +7,6 @@ import {
   requesterConfirmationCard,
   requesterStatusCard,
 } from "../supabase/functions/_shared/audience-adaptive-card.ts";
-import { requesterDecisionEmail } from "../supabase/functions/_shared/email-template.ts";
 import { adminNotification } from "../supabase/functions/_shared/admin-notification.ts";
 
 const summary = {
@@ -92,7 +91,6 @@ describe("Phase 5 audience Adaptive Cards", () => {
       requesterName: "Narin Srisuk",
       requesterDepartment: "Engineering",
       reviewUrl: "https://carservice.tokin.co.th/admin/bookings/uuid",
-      urgent: true,
     }) as any;
     const driver = driverOfferCard({
       ...summary,
@@ -141,19 +139,14 @@ describe("Phase 5 audience Adaptive Cards", () => {
     })).toThrow(/HTTPS/);
   });
 
-  it("provides link-free email fallback for final approval decisions", () => {
-    const email = requesterDecisionEmail({
+  it("shows a final approval decision in Teams without an expired action", () => {
+    const card = requesterStatusCard({
       ...summary,
-      event: "request.approved",
-      requesterName: "Narin Srisuk",
-      requesterDepartment: "Engineering",
-      purpose: "Customer meeting",
+      status: "approved",
     });
 
-    expect(email.emailSubject).toBe(`[Approved] ${summary.requestNo}`);
-    expect(email.emailBodyHtml).toContain("Your transport request was approved");
-    expect(email.emailBodyHtml).not.toContain("href=\"undefined\"");
-    expect(email.emailBodyHtml).not.toContain("expires on undefined");
+    expect(card.actions).toEqual([]);
+    expect(JSON.stringify(card)).toContain(summary.requestNo);
   });
 
   it("builds a privacy-minimized GA notification for the configured recipient", () => {
@@ -162,11 +155,9 @@ describe("Phase 5 audience Adaptive Cards", () => {
       ...summary,
       requesterName: "Narin Srisuk",
       requesterDepartment: "Engineering",
-      purpose: "Confidential customer visit",
       reviewUrl: "https://carservice.tokin.co.th/admin/bookings?search=CSR-2026-000101",
       recipientName: "Phooriwat Pungpech",
       recipientEmail: "Phooriwat.Pungpech@yageo.com",
-      urgent: true,
     });
 
     expect(notification).toMatchObject({
@@ -174,11 +165,10 @@ describe("Phase 5 audience Adaptive Cards", () => {
       event: "admin.request_ready",
       audience: "admin",
       recipient: { email: "phooriwat.pungpech@yageo.com" },
-      priority: "high",
+      priority: "normal",
     });
-    const serialized = JSON.stringify(notification);
-    expect(serialized).not.toContain("Confidential customer visit");
-    expect(serialized).not.toContain("0812345678");
-    expect(notification.emailSubject).toContain("[GA review]");
+    expect(JSON.stringify(notification)).toContain("Open GA workspace");
+    expect(notification).not.toHaveProperty("emailSubject");
+    expect(notification).not.toHaveProperty("emailBodyHtml");
   });
 });

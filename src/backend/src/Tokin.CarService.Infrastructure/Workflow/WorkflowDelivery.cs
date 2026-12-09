@@ -14,9 +14,12 @@ namespace Tokin.CarService.Infrastructure.Workflow;
 
 public sealed record WorkflowNotification(
     string DeduplicationKey,
+    string Event,
     string RecipientEmail,
-    string EmailSubject,
-    string EmailBodyHtml);
+    string Title,
+    string Message,
+    Uri? ActionUrl = null,
+    string? ActionTitle = null);
 
 public sealed record WorkflowDeliveryResult(bool Delivered, int? HttpStatus, string? Error);
 
@@ -32,13 +35,35 @@ internal sealed class WebhookNotificationSender(HttpClient client, IConfiguratio
         WorkflowNotification notification,
         CancellationToken cancellationToken)
     {
-        using var request = new HttpRequestMessage(
-            HttpMethod.Post,
-            configuration["WorkflowDelivery:EndpointUrl"]);
+        if (!Uri.TryCreate(configuration["WorkflowDelivery:TeamsEndpointUrl"], UriKind.Absolute, out var endpoint))
+            return new WorkflowDeliveryResult(false, null, "Teams notification service is unavailable.");
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
         request.Headers.TryAddWithoutValidation(
             "x-workflow-secret", configuration["WorkflowDelivery:SharedSecret"]);
         request.Headers.TryAddWithoutValidation("Idempotency-Key", notification.DeduplicationKey);
-        request.Content = JsonContent.Create(notification);
+        request.Headers.TryAddWithoutValidation("X-Idempotency-Key", notification.DeduplicationKey);
+        object[] actions = notification.ActionUrl is null
+            ? []
+            : [new { type = "Action.OpenUrl", title = notification.ActionTitle, url = notification.ActionUrl }];
+        request.Content = JsonContent.Create(new
+        {
+            schemaVersion = 1,
+            channel = "teams",
+            @event = notification.Event,
+            recipient = new { email = notification.RecipientEmail },
+            adaptiveCard = new
+            {
+                type = "AdaptiveCard",
+                version = "1.4",
+                body = new[]
+                {
+                    new { type = "TextBlock", text = notification.Title, weight = "Bolder", wrap = true },
+                    new { type = "TextBlock", text = notification.Message, weight = "Default", wrap = true },
+                },
+                actions,
+            },
+        });
         try
         {
             using var response = await client.SendAsync(request, cancellationToken);
@@ -98,6 +123,7 @@ internal sealed class WorkflowOutboxProcessor(
                     || x.EventType == "request.approval.decided.requester"
                     || x.EventType == "request.approval.decided.ga"
                     || x.EventType == "request.assignment.requester"
+                    || x.EventType == "request.ot_assignment.ready.ga"
                     || x.EventType == "request.ot_verification.requested"
                     || x.EventType == "request.ot_verification.decided.requester"
                     || x.EventType == "request.ot_assignment.requester")
@@ -151,7 +177,8 @@ internal sealed class WorkflowOutboxProcessor(
             "Notification is no longer valid." or "Notification payload is invalid."
                 or "Notification provider rejected the request."
                 or "Notification provider connection failed."
-                or "Notification provider timed out." => delivery.Error,
+                or "Notification provider timed out."
+                or "Teams notification service is unavailable." => delivery.Error,
             _ => "Notification delivery failed.",
         };
         var permanent = safeError is "Notification is no longer valid." or "Notification payload is invalid.";
@@ -209,7 +236,23 @@ internal sealed class WorkflowOutboxProcessor(
         var request = await db.TransportRequests.AsNoTracking()
             .SingleOrDefaultAsync(x => x.Id == requestId, cancellationToken);
         if (request is null) return null;
-        var bookingNumber = System.Net.WebUtility.HtmlEncode(request.BookingNumber);
+        var bookingNumber = request.BookingNumber;
+        WorkflowNotification Notification(string recipient, string title, string body,
+            Uri? actionUrl = null, string? actionTitle = null) =>
+            new(message.DeduplicationKey, message.EventType, recipient, title, body, actionUrl, actionTitle);
+
+        if (message.EventType == "request.ot_assignment.ready.ga")
+        {
+            if (request.Status != TransportRequestStatus.Approved || request.RequestType != TransportRequestType.Overtime
+                || request.Origin != RequestOrigin.HrDirect || request.OtVerificationMode != OtVerificationMode.ManagerException
+                || request.OtVerificationStatus != OtVerificationStatus.NotRequired) return null;
+            var recipient = configuration["WorkflowDelivery:GaNotificationEmail"];
+            if (string.IsNullOrWhiteSpace(recipient)) return null;
+            var url = new Uri(new Uri(configuration["WorkflowDelivery:AppBaseUrl"]!), $"/admin/ot-assignments?request={requestId}");
+            return Notification(recipient, $"Arrange OT transport for {bookingNumber}",
+                $"GA confirmed a manager exception for {bookingNumber}. The request is ready for vehicle assignment.",
+                url, "Open OT assignment");
+        }
 
         if (message.EventType == "request.ot_verification.requested")
         {
@@ -220,10 +263,11 @@ internal sealed class WorkflowOutboxProcessor(
             var recipient = configuration["WorkflowDelivery:GaNotificationEmail"];
             if (string.IsNullOrWhiteSpace(recipient)) return null;
             var url = new Uri(new Uri(configuration["WorkflowDelivery:AppBaseUrl"]!), "/admin/ot-verification");
-            return new WorkflowNotification(message.DeduplicationKey, recipient,
-                $"Verify OT transport request {request.BookingNumber}",
-                $"<p>OT transport request <strong>{bookingNumber}</strong> is ready for Tiger Space verification.</p>"
-                + $"<p><a href=\"{System.Net.WebUtility.HtmlEncode(url.ToString())}\">Open GA verification queue</a></p>");
+            return Notification(recipient,
+                $"Verify OT transport request {bookingNumber}",
+                $"OT transport request {bookingNumber} is ready for Tiger Space verification.",
+                url,
+                "Open GA verification queue");
         }
 
         if (message.EventType == "request.ot_verification.decided.requester")
@@ -241,10 +285,10 @@ internal sealed class WorkflowOutboxProcessor(
                 _ => throw new JsonException("Unknown OT verification result."),
             };
             var note = string.IsNullOrWhiteSpace(request.OtVerificationNote) ? string.Empty
-                : $"<p>GA note: {System.Net.WebUtility.HtmlEncode(request.OtVerificationNote)}</p>";
-            return new WorkflowNotification(message.DeduplicationKey, request.RequesterEmail,
-                $"OT transport request {request.BookingNumber}: {result}",
-                $"<p>Request <strong>{bookingNumber}</strong>: {messageText}</p>" + note);
+                : $"\nGA note: {request.OtVerificationNote}";
+            return Notification(request.RequesterEmail,
+                $"OT transport request {bookingNumber}: {result}",
+                $"Request {bookingNumber}: {messageText}{note}");
         }
 
         if (message.EventType == "request.ot_assignment.requester")
@@ -257,24 +301,24 @@ internal sealed class WorkflowOutboxProcessor(
                 .Where(x => x.TransportAssignment.TransportRequestId == requestId)
                 .ToArrayAsync(cancellationToken);
             if (units.Length == 0) return null;
-            static string Encode(string? value) => System.Net.WebUtility.HtmlEncode(value) ?? string.Empty;
             var date = request.UsingDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
             var start = request.StartTime.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
-            var unitHtml = string.Concat(units.OrderBy(unit =>
+            var unitDetails = string.Join("\n", units.OrderBy(unit =>
                 int.TryParse(unit.UnitCode, System.Globalization.NumberStyles.None,
                     System.Globalization.CultureInfo.InvariantCulture, out var number) ? number : int.MaxValue)
                 .ThenBy(unit => unit.UnitCode, StringComparer.Ordinal).Select(unit =>
-                $"<li><strong>Vehicle {Encode(unit.UnitCode)}: {Encode(unit.VehicleType)} "
-                + $"({Encode(unit.LicensePlate)})</strong>; driver {Encode(unit.DriverName)} "
-                + $"({Encode(unit.DriverPhone)}). Riders: "
+                $"Vehicle {unit.UnitCode}: {unit.VehicleType} ({unit.LicensePlate}); driver {DriverContact(unit)}. Riders: "
                 + string.Join(", ", unit.Riders.OrderBy(x => x.OvertimeRider.Sequence).Select(x =>
-                    $"{Encode(x.OvertimeRider.EmployeeName)} ({Encode(x.OvertimeRider.BusStop)})"))
-                + "</li>"));
-            return new WorkflowNotification(message.DeduplicationKey, request.RequesterEmail,
-                $"Vehicles assigned for OT request {request.BookingNumber}",
-                $"<p>Transport is arranged for <strong>{bookingNumber}</strong> on {date} at {start}.</p>"
-                + $"<ul>{unitHtml}</ul><p>GA will send each driver their trip details through LINE.</p>");
+                    $"{x.OvertimeRider.EmployeeName} ({x.OvertimeRider.BusStop})"))));
+            return Notification(request.RequesterEmail,
+                $"Vehicles assigned for OT request {bookingNumber}",
+                $"Transport is arranged for {bookingNumber} on {date} at {start}.\n{unitDetails}\n"
+                + "GA will send each driver their trip details through LINE.");
         }
+
+        static string DriverContact(TransportUnit unit) =>
+            unit.DriverName.Length == 0 ? "pending" : unit.DriverPhone.Length == 0
+                ? unit.DriverName : $"{unit.DriverName} ({unit.DriverPhone})";
 
         if (message.EventType == "request.assignment.requester")
         {
@@ -285,15 +329,11 @@ internal sealed class WorkflowOutboxProcessor(
             if (unit is null) return null;
             var date = request.UsingDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
             var start = request.StartTime.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
-            return new WorkflowNotification(
-                message.DeduplicationKey, request.RequesterEmail,
-                $"Vehicle assigned for transport request {request.BookingNumber}",
-                $"<p>Vehicle and driver are assigned for <strong>{bookingNumber}</strong>.</p>"
-                + $"<p>{date} at {start}. Vehicle: {System.Net.WebUtility.HtmlEncode(unit.VehicleType)} "
-                + $"({System.Net.WebUtility.HtmlEncode(unit.LicensePlate)}). "
-                + $"Driver: {System.Net.WebUtility.HtmlEncode(unit.DriverName)} "
-                + $"({System.Net.WebUtility.HtmlEncode(unit.DriverPhone)}).</p>"
-                + "<p>GA will share the trip details with the driver through LINE.</p>");
+            return Notification(request.RequesterEmail,
+                $"Vehicle assigned for transport request {bookingNumber}",
+                $"{date} at {start}. Vehicle: {unit.VehicleType} ({unit.LicensePlate}). "
+                + $"Driver: {DriverContact(unit)}.\n"
+                + "GA will share the trip details with the driver through LINE.");
         }
 
         if (message.EventType == "request.confirmation.requested")
@@ -311,13 +351,11 @@ internal sealed class WorkflowOutboxProcessor(
             var token = _tokenProtector.Unprotect(root.GetProperty("protectedToken").GetString()!);
             var url = new Uri(new Uri(configuration["WorkflowDelivery:AppBaseUrl"]!),
                 "/request/confirm?token=" + Uri.EscapeDataString(token));
-            return new WorkflowNotification(
-                message.DeduplicationKey,
-                request.RequesterEmail,
-                $"Confirm transport request {request.BookingNumber}",
-                $"<p>Please confirm your transport request <strong>{bookingNumber}</strong>.</p>"
-                    + $"<p><a href=\"{System.Net.WebUtility.HtmlEncode(url.ToString())}\">Confirm request</a></p>"
-                    + "<p>If you did not submit this request, ignore this message.</p>");
+            return Notification(request.RequesterEmail,
+                $"Confirm transport request {bookingNumber}",
+                $"Open the link to confirm your transport request {bookingNumber}.",
+                url,
+                "Confirm request");
         }
 
         if (message.EventType is "request.approval.decided.requester" or "request.approval.decided.ga")
@@ -337,8 +375,8 @@ internal sealed class WorkflowOutboxProcessor(
             if (string.IsNullOrWhiteSpace(recipient)) return null;
             var reason = string.IsNullOrEmpty(decision.Comments)
                 ? string.Empty
-                : $"<p>Reason: {System.Net.WebUtility.HtmlEncode(decision.Comments)}</p>";
-            var editLink = string.Empty;
+                : $"\nReason: {decision.Comments}";
+            Uri? editLink = null;
             if (!isGa && request.Status == TransportRequestStatus.ChangesRequested
                 && root.TryGetProperty("manageTokenId", out var manageTokenIdValue)
                 && manageTokenIdValue.ValueKind == JsonValueKind.String
@@ -354,16 +392,14 @@ internal sealed class WorkflowOutboxProcessor(
                     && x.SubjectEmail == request.RequesterEmail, cancellationToken);
                 if (manageAccess is null) return null;
                 var manageToken = _manageProtector.Unprotect(protectedManageTokenValue.GetString()!);
-                var manageUrl = new Uri(new Uri(configuration["WorkflowDelivery:AppBaseUrl"]!),
+                editLink = new Uri(new Uri(configuration["WorkflowDelivery:AppBaseUrl"]!),
                     "/request/manage?token=" + Uri.EscapeDataString(manageToken));
-                editLink = $"<p><a href=\"{System.Net.WebUtility.HtmlEncode(manageUrl.ToString())}\">Edit and resubmit request</a> (link expires in seven days).</p>";
             }
-            return new WorkflowNotification(
-                message.DeduplicationKey,
-                recipient,
-                $"Transport request {request.BookingNumber}: {request.Status}",
-                $"<p>Transport request <strong>{bookingNumber}</strong> is now {System.Net.WebUtility.HtmlEncode(request.Status.ToString())}.</p>"
-                    + reason + editLink);
+            return Notification(recipient,
+                $"Transport request {bookingNumber}: {request.Status}",
+                $"Transport request {bookingNumber} is now {request.Status}.{reason}",
+                editLink,
+                "Edit and resubmit request");
         }
 
         if (request.Status != TransportRequestStatus.PendingApproval
@@ -396,13 +432,11 @@ internal sealed class WorkflowOutboxProcessor(
         var approvalToken = _approvalProtector.Unprotect(protectedTokenValue.GetString()!);
         var approvalUrl = new Uri(new Uri(configuration["WorkflowDelivery:AppBaseUrl"]!),
             "/request/approve?token=" + Uri.EscapeDataString(approvalToken));
-        return new WorkflowNotification(
-            message.DeduplicationKey,
-            request.ApproverEmail,
-            $"Transport request awaiting review: {request.BookingNumber}",
-            $"<p>Transport request <strong>{bookingNumber}</strong> has been confirmed by the requester and is awaiting your review.</p>"
-                + $"<p><a href=\"{System.Net.WebUtility.HtmlEncode(approvalUrl.ToString())}\">Review request</a></p>"
-                + "<p>Open the link only if you are the assigned approver.</p>");
+        return Notification(request.ApproverEmail,
+            $"Transport request awaiting review: {bookingNumber}",
+            $"Transport request {bookingNumber} is ready for your department approval.",
+            approvalUrl,
+            "Review request");
     }
 }
 

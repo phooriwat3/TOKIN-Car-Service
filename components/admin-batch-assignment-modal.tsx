@@ -14,11 +14,14 @@ import {
 } from "lucide-react";
 import { useApp } from "./app-provider";
 import { Button, Card, Field, Input, Select, Textarea } from "./ui";
+import { FleetVehiclePicker } from "./fleet-vehicle-picker";
+import { vehicleTypes } from "@/lib/use-fleet";
 import { LineDispatchActions } from "./line-dispatch-actions";
 import {
   createLineDispatchMessage,
   DEFAULT_LINE_VAN_CAPACITY,
 } from "@/lib/line-dispatch";
+import { canConfirmTransport, isBookingReadyForAssignment } from "@/lib/operations-queue";
 import { detectSmartGroups, type SmartGroup } from "@/lib/smart-grouping";
 import type { Booking } from "@/lib/types";
 
@@ -49,7 +52,7 @@ export function AdminSmartGroupingSection({
           return (
             <div
               key={group.groupId}
-              className="flex flex-col justify-between rounded-xl border border-brand/20 bg-gradient-to-br from-brand-50/60 to-blue-50/40 p-4 shadow-card transition hover:border-brand/40"
+              className="flex flex-col justify-between rounded-xl border border-brand/20 bg-white p-4 shadow-card transition hover:border-brand/40"
             >
               <div>
                 <div className="flex items-start justify-between gap-2">
@@ -147,10 +150,6 @@ export function AdminBatchAssignModal({
 }) {
   const { data, updateBooking } = useApp();
 
-  const activeVehicles = useMemo(
-    () => data.vehicles.filter((v) => v.active),
-    [data.vehicles],
-  );
   const activeDrivers = useMemo(
     () => data.drivers.filter((d) => d.active),
     [data.drivers],
@@ -177,27 +176,13 @@ export function AdminBatchAssignModal({
 
   const markAssignmentChanged = () => setAssignmentConfirmed(false);
 
-  // Auto-fill when active vehicle is selected
-  const handleVehicleSelect = (id: string) => {
-    markAssignmentChanged();
-    setSelectedVehicleId(id);
-    const vehicle = activeVehicles.find((v) => v.id === id);
-    if (vehicle) {
-      setLicensePlate(vehicle.licensePlate);
-      setBrand(vehicle.brand || "Toyota");
-      setVehicleType(vehicle.type || "Van");
-    }
-  };
-
   // Auto-fill when active driver is selected
   const handleDriverSelect = (id: string) => {
     markAssignmentChanged();
     setSelectedDriverId(id);
     const driver = activeDrivers.find((d) => d.id === id);
-    if (driver) {
-      setDriverName(driver.fullName);
-      setDriverPhone(driver.phone);
-    }
+    setDriverName(driver?.fullName ?? "");
+    setDriverPhone(driver?.phone ?? "");
   };
 
   const totalPassengers = useMemo(() => {
@@ -236,15 +221,23 @@ export function AdminBatchAssignModal({
   });
 
   const handleConfirmBatch = async () => {
+    if (!selectedBookings.length || selectedBookings.some(b => !canConfirmTransport(b) || !isBookingReadyForAssignment(b))) {
+      setError("Each request must be ready for assignment.");
+      return;
+    }
+    if (driverPhone.trim() && !driverName.trim()) {
+      setError("Enter a driver name with the phone number.");
+      return;
+    }
+    const selectedVehicle = data.vehicles.find(v => v.id === selectedVehicleId);
+    if (selectedVehicle && (!selectedVehicle.active || totalPassengers > selectedVehicle.capacity)) {
+      setError("Choose an active vehicle with enough passenger seats.");
+      return;
+    }
     if (!licensePlate.trim()) {
       setError("Vehicle license plate is required.");
       return;
     }
-    if (!driverName.trim()) {
-      setError("Driver name is required.");
-      return;
-    }
-
     setSubmitting(true);
     setError("");
 
@@ -269,6 +262,7 @@ export function AdminBatchAssignModal({
                 `Batch consolidated dispatch for ${selectedBookings.length} requests`,
               manualTransportUnits: [
                 {
+                  vehicleId: selectedVehicleId || undefined,
                   unitId: `${dispatchUnitId}:${b.id}`,
                   licensePlate: licensePlate.trim(),
                   brand: brand.trim(),
@@ -278,8 +272,8 @@ export function AdminBatchAssignModal({
                   contractorName: contractorName.trim() || undefined,
                   tripRateThb: rateNumber,
                   employeeIds:
-                    b.overtimeEmployees?.filter((employee) => employee.transportRequired)
-                      .map((employee) => employee.employeeId) ??
+                    b.requestType === "overtime" ? (b.overtimeEmployees ?? []).filter((employee) => employee.transportRequired)
+                      .map((employee) => employee.employeeId) :
                     (b.passengerList.length
                       ? b.passengerList.map((_, index) => `passenger:${index}`)
                       : Array.from(
@@ -407,19 +401,13 @@ export function AdminBatchAssignModal({
 
           {/* Quick Select from Active Fleet */}
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Select from Active Vehicles">
-              <Select
-                value={selectedVehicleId}
-                onChange={(e) => handleVehicleSelect(e.target.value)}
-              >
-                <option value="">-- Choose active vehicle --</option>
-                {activeVehicles.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.licensePlate} ({v.brand} {v.model} - {v.type})
-                  </option>
-                ))}
-              </Select>
-            </Field>
+            <FleetVehiclePicker sqlServer={false} value={selectedVehicleId} onSelect={vehicle => {
+              markAssignmentChanged();
+              setSelectedVehicleId(vehicle?.id ?? "");
+              setLicensePlate(vehicle?.licensePlate ?? "");
+              setVehicleType(vehicle ? vehicleTypes[vehicle.vehicleType] : "Van");
+              setBrand("");
+            }} />
 
             <Field label="Select from Active Drivers">
               <Select
@@ -468,6 +456,7 @@ export function AdminBatchAssignModal({
                 <Input
                   required
                   placeholder="e.g. 1กข-1234 อยุธยา"
+                  readOnly={Boolean(selectedVehicleId)}
                   value={licensePlate}
                   onChange={(e) => {
                     markAssignmentChanged();
@@ -478,6 +467,7 @@ export function AdminBatchAssignModal({
 
               <Field label="Vehicle Type">
                 <Select
+                  disabled={Boolean(selectedVehicleId)}
                   value={vehicleType}
                   onChange={(e) => {
                     markAssignmentChanged();
@@ -487,13 +477,13 @@ export function AdminBatchAssignModal({
                   <option value="Van">Van (รถตู้ 10-12 ที่นั่ง)</option>
                   <option value="Car">Sedan / SUV (รถเก๋ง)</option>
                   <option value="Pickup">Pickup (รถกระบะ)</option>
+                  <option value="Other">Other</option>
                   <option value="Bus">Bus (รถบัส)</option>
                 </Select>
               </Field>
 
-              <Field label="Driver Name * (ชื่อคนขับ)">
+              <Field label="Driver name (optional)">
                 <Input
-                  required
                   placeholder="Driver full name"
                   value={driverName}
                   onChange={(e) => {
@@ -531,14 +521,14 @@ export function AdminBatchAssignModal({
 
           {assignmentConfirmed && (
             <div className="rounded-lg border border-success/30 bg-success-light p-3 text-sm font-semibold text-success">
-              Assignment saved. Review the dispatch message, choose the correct driver chat, and press Send in LINE.
+              {driverName.trim() ? "Assignment saved. Review the dispatch message and send it to the driver in LINE." : "Vehicle assigned. Driver pending."}
             </div>
           )}
           <LineDispatchActions
             message={lineMessage}
             bookingIds={selectedBookings.map((booking) => booking.id)}
             transportUnitId={dispatchUnitId}
-            disabled={!assignmentConfirmed}
+            disabled={!assignmentConfirmed || !driverName.trim()}
             title="LINE dispatch coordination (ส่งงานคนขับรถ)"
           />
         </div>

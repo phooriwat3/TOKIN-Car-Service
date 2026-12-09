@@ -1,501 +1,280 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import {
-  addDays,
-  format,
-  isToday as checkIsToday,
-} from "date-fns";
-import {
-  AlertTriangle,
-  Calendar as CalendarIcon,
-  Car,
-  ChevronLeft,
-  ChevronRight,
-  Clock,
-  ExternalLink,
-  ShieldAlert,
-  User,
-} from "lucide-react";
+import { useEffect, useState } from "react";
+import { addDays, format, parseISO } from "date-fns";
+import { AlertTriangle, ChevronLeft, ChevronRight } from "lucide-react";
 import type { Booking, Driver, Vehicle } from "@/lib/types";
-import { Badge, Button } from "./ui";
+import { getBangkokDateString, getBangkokTimeString } from "@/lib/date-format";
 import { statusLabel } from "@/lib/business";
+import { getOperationalStage, isBookingReadyForAssignment } from "@/lib/operations-queue";
+import { Badge, Button } from "./ui";
 
-// Convert HH:mm to minutes from midnight
-function timeToMinutes(timeStr: string): number {
-  if (!timeStr) return 0;
-  const [h, m] = timeStr.split(":").map(Number);
-  return (h || 0) * 60 + (m || 0);
+export type ScheduleTrip = Pick<Booking, "id" | "bookingNo" | "usingDate" | "startTime" | "endTime" | "status" | "destination" | "requesterName"> & {
+  href?: string;
+  assignment?: {
+    vehicleId?: string;
+    driverId?: string;
+    manualTransportUnits?: { vehicleId?: string | null; licensePlate: string; driverName: string }[];
+  };
+};
+
+const defaultStartHour = 6;
+const scheduleEnd = 24 * 60;
+
+
+type Resource = {
+  id: string;
+  label: string;
+  description: string;
+  active?: boolean;
+  bookings: ScheduleTrip[];
+};
+
+function minutes(time: string) {
+  const [hour, minute] = time.split(":").map(Number);
+  return (hour || 0) * 60 + (minute || 0);
 }
 
-// Timeline runs from 06:00 (360 min) to 24:00 (1440 min) => Total 1080 min (18 hours)
-const TIMELINE_START_MINUTES = 6 * 60; // 06:00
-const TIMELINE_END_MINUTES = 24 * 60; // 24:00
-const TIMELINE_TOTAL_MINUTES = TIMELINE_END_MINUTES - TIMELINE_START_MINUTES;
+function resourceTrips(bookings: ScheduleTrip[], startHour: number) {
+  const scheduleStart = startHour * 60;
+  const laneEnds: number[] = [];
+  return [...bookings].sort((a, b) => a.startTime.localeCompare(b.startTime)).map((booking) => {
+    const start = minutes(booking.startTime);
+    const end = minutes(booking.endTime);
+    const otherTrips = bookings.filter((other) => other.id !== booking.id);
+    const overlap = otherTrips.some((other) => start < minutes(other.endTime) && end > minutes(other.startTime));
+    const shortGap = otherTrips.some((other) => {
+      const gap = Math.max(start - minutes(other.endTime), minutes(other.startTime) - end);
+      return gap >= 0 && gap < 30;
+    });
+    const barStart = Math.min(scheduleEnd - 30, Math.max(start, scheduleStart));
+    const barEnd = Math.min(scheduleEnd, Math.max(end, barStart + 30));
+    const lane = laneEnds.findIndex((laneEnd) => laneEnd <= barStart);
+    const track = lane < 0 ? laneEnds.length : lane;
+    laneEnds[track] = barEnd;
+    return {
+      booking,
+      track,
+      left: ((barStart - scheduleStart) / (scheduleEnd - scheduleStart)) * 100,
+      width: ((barEnd - barStart) / (scheduleEnd - scheduleStart)) * 100,
+      warning: overlap ? "Overlapping trips" : shortGap ? "Less than 30 min between trips" : undefined,
+    };
+  });
+}
 
-const HOURS = Array.from({ length: 19 }, (_, i) => 6 + i); // 6 to 24
+function addManualResources(
+  resources: Resource[],
+  bookings: ScheduleTrip[],
+  field: "licensePlate" | "driverName",
+) {
+  const rosterLabels = new Set(resources.map((resource) => resource.label.trim().toLowerCase()));
+  const rosterIds = new Set(resources.map(resource => resource.id));
+  const external = new Map<string, Resource>();
+  for (const booking of bookings) {
+    for (const unit of booking.assignment?.manualTransportUnits ?? []) {
+      if (field === "licensePlate" && unit.vehicleId && rosterIds.has(unit.vehicleId)) continue;
+      const label = unit[field]?.trim();
+      const key = label?.toLowerCase();
+      if (!key || rosterLabels.has(key)) continue;
+      const resource = external.get(key) ?? { id: `manual-${key}`, label, description: "Outside roster", bookings: [] };
+      if (!resource.bookings.includes(booking)) resource.bookings.push(booking);
+      external.set(key, resource);
+    }
+  }
+  return resources.concat(Array.from(external.values()));
+}
 
 export function FleetTimelineView({
   bookings,
   vehicles,
   drivers,
+  date,
+  setDate,
+  vehiclePlate,
+  shownResource,
 }: {
-  bookings: Booking[];
-  vehicles: Vehicle[];
+  bookings: ScheduleTrip[];
+  vehicles: Pick<Vehicle, "id" | "licensePlate" | "brand" | "model" | "capacity" | "active">[];
   drivers: Driver[];
+  vehiclePlate: string;
+  shownResource: "Vehicles" | "Drivers";
+  date: string;
+  setDate: (date: string) => void;
 }) {
-  const [selectedDate, setSelectedDate] = useState<Date>(new Date());
-  const dateStr = format(selectedDate, "yyyy-MM-dd");
-  const isSelectedToday = checkIsToday(selectedDate);
-
-  // Trips for selected date
-  const dayBookings = useMemo(() => {
-    return bookings.filter((b) => b.usingDate === dateStr);
-  }, [bookings, dateStr]);
-
-  // Unassigned bookings for the selected date
-  const unassignedDayBookings = useMemo(() => {
-    return dayBookings.filter((b) => {
-      const units = b.assignment?.manualTransportUnits;
-      const hasVehicle = b.assignment?.vehicleId || (units && units.length > 0);
-      return (
-        !hasVehicle &&
-        ["pending_approval", "pending_ot_verification", "approved"].includes(
-          b.status,
-        )
-      );
-    });
-  }, [dayBookings]);
-
-  // Fleet stats for the day
-  const stats = useMemo(() => {
-    const assignedVehicleIds = new Set<string>();
-    const assignedDriverIds = new Set<string>();
-
-    dayBookings.forEach((b) => {
-      if (b.assignment?.vehicleId) assignedVehicleIds.add(b.assignment.vehicleId);
-      if (b.assignment?.driverId) assignedDriverIds.add(b.assignment.driverId);
-      b.assignment?.manualTransportUnits?.forEach((u) => {
-        if (u.licensePlate) assignedVehicleIds.add(u.licensePlate);
-        if (u.driverName) assignedDriverIds.add(u.driverName);
-      });
-    });
-
-    return {
-      totalTrips: dayBookings.length,
-      activeVehicles: assignedVehicleIds.size,
-      totalVehicles: vehicles.length,
-      activeDrivers: assignedDriverIds.size,
-      totalDrivers: drivers.length,
-      unassignedCount: unassignedDayBookings.length,
-    };
-  }, [dayBookings, vehicles, drivers, unassignedDayBookings]);
-
-  // Helper to calculate position & width for timeline bar
-  const getBarStyle = (startTime: string, endTime: string) => {
-    const startMin = Math.max(timeToMinutes(startTime), TIMELINE_START_MINUTES);
-    const endMin = Math.min(timeToMinutes(endTime), TIMELINE_END_MINUTES);
-    const duration = Math.max(endMin - startMin, 30); // min 30 min width
-
-    const leftPercent =
-      ((startMin - TIMELINE_START_MINUTES) / TIMELINE_TOTAL_MINUTES) * 100;
-    const widthPercent = (duration / TIMELINE_TOTAL_MINUTES) * 100;
-
-    return {
-      left: `${Math.max(0, Math.min(leftPercent, 100))}%`,
-      width: `${Math.max(2, Math.min(widthPercent, 100 - leftPercent))}%`,
-    };
-  };
-
-  // Check for tight turnaround (< 30 min buffer) on a specific resource's bookings
-  const checkTurnaroundWarning = (
-    currentBooking: Booking,
-    resourceBookings: Booking[],
-  ): boolean => {
-    const currentStart = timeToMinutes(currentBooking.startTime);
-    const currentEnd = timeToMinutes(currentBooking.endTime);
-
-    return resourceBookings.some((other) => {
-      if (other.id === currentBooking.id) return false;
-      const otherStart = timeToMinutes(other.startTime);
-      const otherEnd = timeToMinutes(other.endTime);
-
-      // Overlap or gap < 30 minutes
-      if (otherStart >= currentEnd && otherStart - currentEnd < 30) return true;
-      if (currentStart >= otherEnd && currentStart - otherEnd < 30) return true;
-      // Actual overlap
-      if (currentStart < otherEnd && currentEnd > otherStart) return true;
-
-      return false;
-    });
-  };
+  const [now, setNow] = useState<Date | null>(null);
+  useEffect(() => {
+    const refresh = () => setNow(new Date());
+    refresh();
+    const timer = window.setInterval(refresh, 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const today = getBangkokDateString(now ?? new Date());
+  const currentTime = now && date === today ? getBangkokTimeString(now) : null;
+  const dayBookings = bookings.filter((booking) => booking.usingDate === date &&
+    booking.status !== "cancelled" && booking.status !== "rejected");
+  const firstHour = currentTime ? Math.min(defaultStartHour, Math.floor(minutes(currentTime) / 60)) : defaultStartHour;
+  const startHour = dayBookings.reduce((start, trip) => Math.min(start, Math.floor(minutes(trip.startTime) / 60)), firstHour);
+  const nowPercent = currentTime ? (minutes(currentTime) - startHour * 60) / (scheduleEnd - startHour * 60) * 100 : null;
+  const hours = Array.from({ length: 24 - startHour }, (_, i) => startHour + i);
+  const vehicleRows = addManualResources(vehicles.map((vehicle): Resource => ({
+    id: vehicle.id,
+    label: vehicle.licensePlate,
+    description: [[vehicle.brand, vehicle.model].filter(Boolean).join(" "), `${vehicle.capacity} seats`].filter(Boolean).join(" · "),
+    active: vehicle.active,
+    bookings: dayBookings.filter((booking) =>
+      booking.assignment?.vehicleId === vehicle.id ||
+      booking.assignment?.manualTransportUnits?.some((unit) =>
+        unit.vehicleId ? unit.vehicleId === vehicle.id : unit.licensePlate?.trim().toLowerCase() === vehicle.licensePlate.trim().toLowerCase())),
+  })).filter(row => row.active || row.bookings.length), dayBookings, "licensePlate");
+  const driverRows = addManualResources(drivers.map((driver): Resource => ({
+    id: driver.id,
+    label: driver.fullName,
+    description: [driver.phone, driver.employeeId].filter(Boolean).join(" · "),
+    active: driver.active,
+    bookings: dayBookings.filter((booking) =>
+      booking.assignment?.driverId === driver.id ||
+      booking.assignment?.manualTransportUnits?.some((unit) =>
+        unit.driverName?.trim().toLowerCase() === driver.fullName.trim().toLowerCase())),
+  })), dayBookings, "driverName");
+  const visibleVehicles = vehiclePlate ? vehicleRows.filter((row) => row.label.trim().toUpperCase() === vehiclePlate) : vehicleRows;
+  const freeVehicles = visibleVehicles.filter((item) => item.active && item.bookings.length === 0).length;
+  const freeDrivers = driverRows.filter((item) => item.active && item.bookings.length === 0).length;
+  const unassigned = dayBookings.filter(isBookingReadyForAssignment);
+  const pendingReview = dayBookings.filter((booking) => getOperationalStage(booking) === "needs_review");
+  const otherAssignments = dayBookings.filter((booking) =>
+    booking.assignment?.manualTransportUnits?.length &&
+    !vehicleRows.some((row) => row.bookings.includes(booking)) &&
+    !driverRows.some((row) => row.bookings.includes(booking)));
 
   return (
     <div className="space-y-4">
-      {/* Date Navigation & Daily Stats Bar */}
-      <div className="flex flex-col justify-between gap-4 rounded-xl border border-line bg-white p-4 shadow-sm sm:flex-row sm:items-center">
-        {/* Date Navigator */}
-        <div className="flex items-center gap-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => setSelectedDate((d) => addDays(d, -1))}
-            className="h-8 w-8 p-0"
-            aria-label="Previous day"
-          >
-            <ChevronLeft size={16} />
+      <section aria-label="Schedule date and availability" className="space-y-1">
+        <div className="flex flex-wrap items-center gap-2 py-1">
+          <Button type="button" variant="secondary" size="sm" className="size-11 p-0" aria-label="Previous day"
+            onClick={() => setDate(format(addDays(parseISO(date), -1), "yyyy-MM-dd"))}>
+            <ChevronLeft size={17} aria-hidden="true" />
           </Button>
-
-          <Button
-            variant={isSelectedToday ? "primary" : "secondary"}
-            size="sm"
-            onClick={() => setSelectedDate(new Date())}
-            className="h-8 text-xs font-semibold"
-          >
-            Today
+          <Button type="button" variant={date === today ? "primary" : "secondary"} className="min-h-11" onClick={() => setDate(today)}>Today</Button>
+          <Button type="button" variant="secondary" size="sm" className="size-11 p-0" aria-label="Next day"
+            onClick={() => setDate(format(addDays(parseISO(date), 1), "yyyy-MM-dd"))}>
+            <ChevronRight size={17} aria-hidden="true" />
           </Button>
+          <input type="date" aria-label="Schedule date" value={date}
+            className="min-h-11 max-w-full rounded-md border border-gray-200 bg-white px-3 text-sm font-medium text-ink focus-visible:outline-2 focus-visible:outline-brand"
+            onChange={(event) => { if (/^\d{4}-\d{2}-\d{2}$/.test(event.target.value)) setDate(event.target.value); }} />
 
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => setSelectedDate((d) => addDays(d, 1))}
-            className="h-8 w-8 p-0"
-            aria-label="Next day"
-          >
-            <ChevronRight size={16} />
-          </Button>
-
-          <div className="ml-2">
-            <span className="text-base font-bold text-ink">
-              {format(selectedDate, "EEEE, d MMMM yyyy")}
-            </span>
-          </div>
         </div>
+        <ul className="flex flex-wrap gap-x-5 gap-y-1 py-1 text-sm text-slate-700" aria-label="Availability on the selected date">
+          {vehiclePlate
+            ? <li><strong>{dayBookings.length}</strong> {dayBookings.length === 1 ? "trip" : "trips"} for {vehiclePlate}</li>
+            : <li><strong>{freeVehicles}</strong> active vehicles with no trips</li>}
+          {!vehiclePlate && <li><strong>{freeDrivers}</strong> active drivers with no trips</li>}
+          {!vehiclePlate && <li><strong>{unassigned.length}</strong> requests awaiting fleet</li>}
+        </ul>
+      </section>
 
-        {/* Fleet KPI Badges */}
-        <div className="flex flex-wrap items-center gap-3 text-xs">
-          <div className="flex items-center gap-1.5 rounded-lg border border-line bg-slate-50 px-3 py-1.5 font-medium text-slate-700">
-            <CalendarIcon size={14} className="text-brand" />
-            <span>Total Trips:</span>
-            <strong className="text-ink">{stats.totalTrips}</strong>
+      <section aria-labelledby="fleet-schedule-title" className="min-w-0 overflow-hidden rounded-lg border border-line bg-white">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
+          <div>
+            <h2 id="fleet-schedule-title" className="font-semibold text-ink">Daily fleet schedule</h2>
+            <p className="mt-1 text-xs text-slate-600">{String(startHour).padStart(2, "0")}:00–24:00 · Thailand time</p>
           </div>
-
-          <div className="flex items-center gap-1.5 rounded-lg border border-line bg-slate-50 px-3 py-1.5 font-medium text-slate-700">
-            <Car size={14} className="text-blue-600" />
-            <span>Vehicles Active:</span>
-            <strong className="text-ink">
-              {stats.activeVehicles}/{stats.totalVehicles}
-            </strong>
-          </div>
-
-          <div className="flex items-center gap-1.5 rounded-lg border border-line bg-slate-50 px-3 py-1.5 font-medium text-slate-700">
-            <User size={14} className="text-emerald-600" />
-            <span>Drivers On Duty:</span>
-            <strong className="text-ink">
-              {stats.activeDrivers}/{stats.totalDrivers}
-            </strong>
-          </div>
-
-          {stats.unassignedCount > 0 && (
-            <div className="flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 font-bold text-amber-800 animate-pulse">
-              <AlertTriangle size={14} className="text-amber-600" />
-              <span>{stats.unassignedCount} Needs Assignment</span>
-            </div>
-          )}
+          {currentTime && <time className="text-xs font-semibold tabular-nums text-brand-700" dateTime={currentTime}>Now {currentTime}</time>}
         </div>
-      </div>
-
-      {/* Main Gantt Timeline Container */}
-      <div className="overflow-hidden rounded-xl border border-line bg-white shadow-sm">
-        {/* Header Title */}
-        <div className="flex items-center justify-between border-b border-line px-5 py-3.5 bg-slate-50">
-          <div className="flex items-center gap-2">
-            <Clock size={16} className="text-brand" />
-            <h3 className="font-bold text-ink text-sm">
-              Daily Fleet Gantt Schedule
-            </h3>
-            <span className="text-xs text-slate-500">
-              (06:00 – 24:00 Operating Window)
-            </span>
-          </div>
-
-          <div className="flex items-center gap-4 text-[11px] font-medium text-slate-600">
-            <div className="flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded bg-blue-600" />
-              <span>Assigned Trip</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded bg-purple-600" />
-              <span>OT Transport</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded bg-amber-500 ring-2 ring-rose-400" />
-              <span>Tight Gap / Overlap</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Scrollable Timeline Grid */}
-        <div className="overflow-x-auto">
-          <div className="min-w-[1000px]">
-            {/* Timeline Hours Header */}
-            <div className="flex border-b border-line bg-slate-100/70 text-[11px] font-semibold text-slate-500">
-              {/* Fixed Resource Column Header */}
-              <div className="w-56 shrink-0 border-r border-line p-3">
-                Fleet Resource
+        <div className="overflow-x-auto overscroll-x-contain xl:focus-visible:outline-2 xl:focus-visible:outline-brand" tabIndex={0} role="region" aria-label="Fleet schedule by resource">
+          <div className="relative xl:min-w-[920px]">
+            <div className="hidden border-b border-line bg-slate-50 xl:flex" aria-hidden="true">
+              <p className="w-48 shrink-0 px-3 py-2 text-xs font-semibold text-ink">{shownResource}</p>
+              <div className="grid flex-1" style={{ gridTemplateColumns: `repeat(${hours.length}, minmax(0, 1fr))` }}>
+                {hours.map((hour, index) => <span key={hour} className="py-2 text-[11px] tabular-nums text-slate-600">{index % 2 === 0 ? `${String(hour).padStart(2, "0")}:00` : ""}</span>)}
               </div>
+            </div>
+            {nowPercent !== null && (
+              <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-48 right-0 z-10 hidden xl:block">
+                <span className="absolute inset-y-0 w-px bg-brand-600" style={{ left: `${nowPercent}%` }}>
+                  <span className="absolute -left-1 top-0 size-2 rounded-full bg-brand-600" />
+                </span>
+              </div>
+            )}
+            <ResourceRows title={shownResource} resources={shownResource === "Vehicles" ? visibleVehicles : driverRows} startHour={startHour} />
+          </div>
+        </div>
+      </section>
 
-              {/* Time Slots 06:00 - 24:00 */}
-              <div className="relative flex flex-1">
-                {HOURS.map((hour) => (
-                  <div
-                    key={hour}
-                    className="flex-1 border-r border-slate-200 py-2 text-center text-[10px]"
+      {unassigned.length > 0 && <DateQueue title="Requests awaiting fleet" bookings={unassigned} />}
+      {pendingReview.length > 0 && <DateQueue title="Requests awaiting review" bookings={pendingReview} />}
+      {otherAssignments.length > 0 && <DateQueue title="Other assigned trips" bookings={otherAssignments} />}
+    </div>
+  );
+}
+
+function ResourceRows({ title, resources, startHour }: { title: string; resources: Resource[]; startHour: number }) {
+  return (
+    <section aria-label={title}>
+      <h3 className="sr-only">{title} ({resources.length})</h3>
+      {resources.length === 0 && <p className="px-3 py-3 text-sm text-slate-600">No {title.toLowerCase()} in the roster.</p>}
+      <ul className="divide-y divide-gray-100">
+        {resources.map((resource) => {
+          const trips = resourceTrips(resource.bookings, startHour);
+          const laneCount = Math.max(1, ...trips.map((trip) => trip.track + 1));
+          return (
+            <li key={resource.id} className="min-w-0 xl:flex">
+              <div className="min-w-0 px-3 py-2.5 xl:w-48 xl:shrink-0 xl:border-r xl:border-gray-100">
+                <p className="break-words text-sm font-semibold text-ink">{resource.label}</p>
+                {resource.description && <p className="mt-0.5 break-words text-xs text-slate-600">{resource.description}</p>}
+                {resource.active === false && <p className="mt-0.5 text-xs font-medium text-amber-800">Inactive</p>}
+                {resource.active && trips.length === 0 && <p className="mt-0.5 text-xs font-medium text-green-800">Available all day</p>}
+              </div>
+              <div className="relative hidden min-w-0 flex-1 xl:block" style={{ backgroundImage: "linear-gradient(to right, #f0f0f0 1px, transparent 1px)", backgroundSize: `${200 / (24 - startHour)}% 100%`, minHeight: laneCount * 44 + 8 }}>
+                {trips.map(({ booking, track, left, width, warning }) => (
+                  <Link
+                    key={booking.id}
+                    href={booking.href ?? `/admin/bookings/${booking.id}`}
+                    className={`absolute flex h-10 min-w-0 items-center gap-1 overflow-hidden rounded-md border-l-2 px-2 text-xs font-semibold focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-ink ${warning ? "border-amber-500 bg-amber-100 text-amber-950" : "border-brand bg-brand-50 text-brand-900 hover:bg-brand-100"}`}
+                    style={{ left: `${left}%`, width: `${width}%`, top: 4 + track * 44 }}
+                    title={`${booking.bookingNo} · ${booking.startTime}–${booking.endTime} · ${booking.destination}${warning ? ` · ${warning}` : ""}`}
                   >
-                    {String(hour).padStart(2, "0")}:00
-                  </div>
+                    {warning && <AlertTriangle size={13} className="shrink-0" aria-hidden="true" />}
+                    {warning && <span className="sr-only">{warning}. </span>}
+                    <span className="min-w-0"><span className="block truncate">{booking.destination}</span><span className="block truncate text-[10px] font-normal tabular-nums">{booking.startTime}–{booking.endTime}</span></span>
+                  </Link>
                 ))}
               </div>
-            </div>
+              {trips.length > 0 && (
+                <ul className="divide-y divide-gray-100 border-t border-line bg-slate-50 px-3 xl:hidden">
+                  {trips.map(({ booking, warning }) => <li key={booking.id}><TripLink booking={booking} warning={warning} /></li>)}
+                </ul>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
 
-            {/* Vehicle Rows */}
-            <div className="divide-y divide-line">
-              <div className="bg-slate-50/50 px-4 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                🚗 Company Vehicles ({vehicles.length})
-              </div>
+function TripLink({ booking, warning }: { booking: ScheduleTrip; warning?: string }) {
+  return (
+    <Link href={booking.href ?? `/admin/bookings/${booking.id}`} className="block min-h-11 rounded-sm py-2.5 text-sm text-ink hover:text-brand-800 focus-visible:outline-2 focus-visible:outline-brand">
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="font-semibold tabular-nums">{booking.startTime}–{booking.endTime}</span>
+        <Badge status={booking.status}>{statusLabel(booking.status)}</Badge>
+      </span>
+      <span className="mt-1 block break-words">{booking.destination}</span>
+      <span className="text-xs text-slate-600">{booking.bookingNo} · {booking.requesterName}</span>
+      {warning && <span className="mt-1 flex items-center gap-1 text-xs font-semibold text-amber-900"><AlertTriangle size={14} aria-hidden="true" />{warning}</span>}
+    </Link>
+  );
+}
 
-              {vehicles.map((v) => {
-                // Find bookings assigned to this vehicle
-                const vehicleBookings = dayBookings.filter((b) => {
-                  if (b.assignment?.vehicleId === v.id) return true;
-                  return b.assignment?.manualTransportUnits?.some(
-                    (u) =>
-                      u.licensePlate.toLowerCase() ===
-                      v.licensePlate.toLowerCase(),
-                  );
-                });
-
-                return (
-                  <div
-                    key={v.id}
-                    className="flex transition-colors hover:bg-slate-50/70"
-                  >
-                    {/* Resource Details Card */}
-                    <div className="w-56 shrink-0 border-r border-line p-3">
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-bold text-slate-900 text-xs">
-                          {v.licensePlate}
-                        </span>
-                        <span className="rounded bg-slate-100 px-1 py-0.5 text-[9px] font-semibold uppercase text-slate-600">
-                          {v.type}
-                        </span>
-                      </div>
-                      <p className="mt-0.5 text-[11px] text-slate-500">
-                        {v.brand} {v.model} · {v.capacity} seats
-                      </p>
-                    </div>
-
-                    {/* Timeline Canvas */}
-                    <div className="relative flex flex-1 items-center bg-white px-0 py-2">
-                      {/* Background Grid Lines */}
-                      <div className="pointer-events-none absolute inset-0 flex">
-                        {HOURS.map((hour) => (
-                          <div
-                            key={hour}
-                            className="flex-1 border-r border-dashed border-slate-100"
-                          />
-                        ))}
-                      </div>
-
-                      {/* Booking Bars */}
-                      {vehicleBookings.length === 0 ? (
-                        <span className="ml-4 text-[11px] italic text-slate-300">
-                          Available / No bookings
-                        </span>
-                      ) : (
-                        vehicleBookings.map((b) => {
-                          const style = getBarStyle(b.startTime, b.endTime);
-                          const isOt =
-                            b.requestType === "overtime" ||
-                            (b.overtimeEmployees &&
-                              b.overtimeEmployees.length > 0) ||
-                            b.category === "overtime_transport";
-                          const hasWarning = checkTurnaroundWarning(
-                            b,
-                            vehicleBookings,
-                          );
-
-                          return (
-                            <Link
-                              key={b.id}
-                              href={`/admin/bookings/${b.id}`}
-                              style={style}
-                              className={`group absolute top-2 z-10 flex h-8 items-center truncate rounded-md px-2 text-[11px] font-medium text-white shadow-sm transition-all hover:z-20 hover:scale-[1.02] hover:shadow-md ${
-                                hasWarning
-                                  ? "bg-amber-500 ring-2 ring-rose-500"
-                                  : isOt
-                                  ? "bg-purple-600 hover:bg-purple-700"
-                                  : "bg-blue-600 hover:bg-blue-700"
-                              }`}
-                              title={`${b.bookingNo} (${b.startTime} - ${b.endTime})\nTo: ${b.destination}\nRequester: ${b.requesterName} (${b.department})`}
-                            >
-                              <div className="flex w-full items-center justify-between gap-1 overflow-hidden">
-                                <span className="truncate font-semibold">
-                                  {b.startTime} {b.destination}
-                                </span>
-                                {hasWarning && (
-                                  <AlertTriangle
-                                    size={12}
-                                    className="shrink-0 text-white fill-amber-300 animate-bounce"
-                                  />
-                                )}
-                              </div>
-                            </Link>
-                          );
-                        })
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Drivers Section */}
-            <div className="divide-y divide-line border-t border-line">
-              <div className="bg-slate-50/50 px-4 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                👨‍✈️ Drivers On Roster ({drivers.length})
-              </div>
-
-              {drivers.map((d) => {
-                const driverBookings = dayBookings.filter((b) => {
-                  if (b.assignment?.driverId === d.id) return true;
-                  return b.assignment?.manualTransportUnits?.some(
-                    (u) =>
-                      u.driverName.toLowerCase() === d.fullName.toLowerCase(),
-                  );
-                });
-
-                return (
-                  <div
-                    key={d.id}
-                    className="flex transition-colors hover:bg-slate-50/70"
-                  >
-                    {/* Driver Card */}
-                    <div className="w-56 shrink-0 border-r border-line p-3">
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-bold text-slate-900 text-xs">
-                          {d.fullName}
-                        </span>
-                      </div>
-                      <p className="mt-0.5 text-[11px] text-slate-500">
-                        {d.phone || "No phone"} · ID: {d.employeeId || "—"}
-                      </p>
-                    </div>
-
-                    {/* Timeline Canvas */}
-                    <div className="relative flex flex-1 items-center bg-white px-0 py-2">
-                      <div className="pointer-events-none absolute inset-0 flex">
-                        {HOURS.map((hour) => (
-                          <div
-                            key={hour}
-                            className="flex-1 border-r border-dashed border-slate-100"
-                          />
-                        ))}
-                      </div>
-
-                      {driverBookings.length === 0 ? (
-                        <span className="ml-4 text-[11px] italic text-slate-300">
-                          Off-duty / Standby
-                        </span>
-                      ) : (
-                        driverBookings.map((b) => {
-                          const style = getBarStyle(b.startTime, b.endTime);
-                          const isOt =
-                            b.requestType === "overtime" ||
-                            (b.overtimeEmployees &&
-                              b.overtimeEmployees.length > 0) ||
-                            b.category === "overtime_transport";
-
-                          return (
-                            <Link
-                              key={b.id}
-                              href={`/admin/bookings/${b.id}`}
-                              style={style}
-                              className={`group absolute top-2 z-10 flex h-8 items-center truncate rounded-md px-2 text-[11px] font-medium text-white shadow-sm transition-all hover:z-20 hover:scale-[1.02] ${
-                                isOt
-                                  ? "bg-purple-600 hover:bg-purple-700"
-                                  : "bg-emerald-600 hover:bg-emerald-700"
-                              }`}
-                              title={`${b.bookingNo} (${b.startTime} - ${b.endTime})\nTo: ${b.destination}`}
-                            >
-                              <span className="truncate">
-                                {b.startTime} {b.destination}
-                              </span>
-                            </Link>
-                          );
-                        })
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Unassigned Trips Queue for the Day */}
-      {unassignedDayBookings.length > 0 && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-4">
-          <div className="mb-3 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <ShieldAlert size={18} className="text-amber-600" />
-              <h4 className="font-bold text-amber-950 text-sm">
-                Unassigned Trips for {format(selectedDate, "dd/MM/yyyy")} (
-                {unassignedDayBookings.length})
-              </h4>
-            </div>
-            <span className="text-xs text-amber-800">
-              Needs vehicle and driver assignment
-            </span>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {unassignedDayBookings.map((b) => (
-              <div
-                key={b.id}
-                className="flex flex-col justify-between rounded-lg border border-amber-200 bg-white p-3 shadow-xs"
-              >
-                <div>
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-xs font-bold text-brand">
-                      {b.bookingNo}
-                    </span>
-                    <Badge status={b.status}>{statusLabel(b.status)}</Badge>
-                  </div>
-                  <p className="mt-1 font-semibold text-ink text-xs">
-                    {b.startTime}–{b.endTime} · {b.destination}
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-gray-500">
-                    {b.requesterName} ({b.department}) · {b.numPassengers} pass.
-                  </p>
-                </div>
-
-                <div className="mt-3 border-t border-gray-100 pt-2">
-                  <Link
-                    href={`/admin/bookings/${b.id}`}
-                    className="flex items-center justify-center gap-1 rounded bg-brand px-2 py-1 text-center text-xs font-semibold text-white hover:bg-brand-dark"
-                  >
-                    <span>Assign Fleet</span>
-                    <ExternalLink size={12} />
-                  </Link>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
+function DateQueue({ title, bookings }: { title: string; bookings: ScheduleTrip[] }) {
+  return (
+    <section aria-label={title} className="rounded-lg border border-line bg-white px-3">
+      <h2 className="border-b border-line py-3 text-sm font-semibold text-ink">{title}</h2>
+      <ul className="divide-y divide-gray-100">
+        {bookings.map((booking) => <li key={booking.id}><TripLink booking={booking} /></li>)}
+      </ul>
+    </section>
   );
 }

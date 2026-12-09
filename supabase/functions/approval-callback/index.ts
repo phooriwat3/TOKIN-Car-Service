@@ -1,8 +1,4 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
-import {
-  manageEmail,
-  requesterDecisionEmail,
-} from "../_shared/email-template.ts";
 import { corsHeaders, json } from "../_shared/http.ts";
 import { consumeRateLimit, getRateLimitHeaders } from "../_shared/rate-limit.ts";
 import { randomToken, sha256Hex } from "../_shared/request-access.ts";
@@ -59,7 +55,7 @@ Deno.serve(async (request: Request) => {
     const command = parseTeamsApprovalCommand(body);
     const { data: booking, error: bookingError } = await db
       .from("bookings")
-      .select("id,booking_no,workflow_version,request_type,requester_name,requester_email,requester_department,approver_name,approver_email,using_date,start_time,end_time,pickup_location,destination,purpose,urgent")
+      .select("id,booking_no,workflow_version,request_type,requester_name,requester_email,requester_department,approver_name,approver_email,using_date,start_time,end_time,pickup_location,destination,purpose")
       .eq("id", command.requestId)
       .maybeSingle();
     if (bookingError) throw bookingError;
@@ -75,34 +71,6 @@ Deno.serve(async (request: Request) => {
       manageUrl = `${appBaseUrl()}/request/manage?token=${encodeURIComponent(rawToken)}`;
     }
 
-    const basePayload = {
-      schemaVersion: 1,
-      audience: "requester",
-      recipient: {
-        name: booking.requester_name,
-        email: booking.requester_email,
-      },
-      requester: {
-        name: booking.requester_name,
-        email: booking.requester_email,
-        department: booking.requester_department,
-      },
-      approver: {
-        name: command.actor.name || booking.approver_name || "",
-        email: command.actor.email,
-        teamsUserId: command.actor.teamsUserId || undefined,
-      },
-      requestType: booking.request_type,
-      usingDate: booking.using_date,
-      startTime: String(booking.start_time).slice(0, 5),
-      endTime: String(booking.end_time).slice(0, 5),
-      pickupLocation: booking.pickup_location,
-      destination: booking.destination,
-      purpose: booking.purpose,
-      comments: command.comments,
-      manageUrl,
-      expiresAt: manageTokenExpiresAt,
-    };
     const adaptiveCard = requesterStatusCard({
       requestNo: booking.booking_no,
       requestType: booking.request_type,
@@ -130,63 +98,19 @@ Deno.serve(async (request: Request) => {
           endTime: String(booking.end_time).slice(0, 5),
           pickupLocation: booking.pickup_location,
           destination: booking.destination,
-          purpose: booking.purpose,
           reviewUrl: `${appBaseUrl()}/admin/bookings?search=${encodeURIComponent(booking.booking_no)}`,
           recipientName: Deno.env.get("POWER_AUTOMATE_ADMIN_RECIPIENT_NAME")?.trim() ||
             "GA Administrator",
           recipientEmail: adminRecipientEmail,
-          urgent: Boolean(booking.urgent),
         })
       : null;
-    const notificationPayload = manageUrl && manageTokenExpiresAt
-      ? {
-          ...basePayload,
-          ...(adminReadyNotification
-            ? { adminNotification: adminReadyNotification }
-            : {}),
-          adaptiveCard,
-          ...manageEmail({
-            event: "request.changes_requested",
-            requestNo: booking.booking_no,
-            requestType: booking.request_type,
-            requesterName: booking.requester_name,
-            requesterDepartment: booking.requester_department,
-            approverName: command.actor.name || booking.approver_name,
-            usingDate: booking.using_date,
-            startTime: booking.start_time,
-            endTime: booking.end_time,
-            pickupLocation: booking.pickup_location,
-            destination: booking.destination,
-            purpose: booking.purpose,
-            comments: command.comments,
-            manageUrl,
-            expiresAt: manageTokenExpiresAt,
-          }),
-        }
-      : {
-          ...basePayload,
-          ...(adminReadyNotification
-            ? { adminNotification: adminReadyNotification }
-            : {}),
-          adaptiveCard,
-          ...requesterDecisionEmail({
-            event: command.action === "approved"
-              ? "request.approved"
-              : "request.rejected",
-            requestNo: booking.booking_no,
-            requestType: booking.request_type,
-            requesterName: booking.requester_name,
-            requesterDepartment: booking.requester_department,
-            approverName: command.actor.name || booking.approver_name,
-            usingDate: booking.using_date,
-            startTime: booking.start_time,
-            endTime: booking.end_time,
-            pickupLocation: booking.pickup_location,
-            destination: booking.destination,
-            purpose: booking.purpose,
-            comments: command.comments,
-          }),
-        };
+    const notificationPayload = {
+      schemaVersion: 1,
+      audience: "requester",
+      recipient: { email: booking.requester_email },
+      adaptiveCard,
+      ...(adminReadyNotification ? { adminNotification: adminReadyNotification } : {}),
+    };
 
     const requestHash = await workflowRequestHash({
       schemaVersion: 1,

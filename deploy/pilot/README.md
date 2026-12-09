@@ -6,7 +6,7 @@ This package runs the .NET API against a **dedicated nonproduction SQL Server**.
 
 1. Have IT or the hosting provider supply a pilot SQL Server database and a dedicated application login. Keep SQL Server on a private network. Use a separate privileged account to review and apply EF migrations. Do not use `sa` as the API login.
 2. Have the provider supply a valid PFX certificate with a private key. Place it at `deploy/pilot/secrets/data-protection.pfx`, readable by the container's nonroot user. Keep the PFX and its password outside Git and back up both it and the `api-keys` Docker volume separately.
-3. Obtain an approved **test** workflow delivery HTTPS endpoint and GA mailbox. The delivery worker starts automatically in the hosted API. Do not use real employee recipients until the pilot email policy is approved.
+3. Obtain an approved **test** Teams workflow HTTPS endpoint and GA Teams account. Configure the card contract in the [workflow outbox runbook](../../docs/runbooks/WORKFLOW_OUTBOX_OPERATIONS.md). The delivery worker starts automatically in the hosted API. Start with dedicated test accounts.
 4. Copy `.env.example` to `.env` in this directory and replace every placeholder. Use distinct random secrets of at least 32 characters for delivery and GA gateway signing. Restrict the `.env` file to the pilot operator account; it contains database and certificate secrets.
 5. Generate an idempotent migration script from `src/backend` using the pinned EF tool, have the database owner review it, and apply it only to the pilot database:
 

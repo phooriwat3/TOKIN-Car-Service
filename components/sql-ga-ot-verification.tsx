@@ -42,7 +42,11 @@ export default function SqlGaOtVerification() {
     finally { setLoading(false); }
   }
 
-  useEffect(() => { void refresh(); }, []);
+  useEffect(() => {
+    void refresh();
+    const id = new URLSearchParams(window.location.search).get("request");
+    if (id && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) void openRequest(id);
+  }, []);
 
   async function openRequest(id: string) {
     setError(""); setNotice(""); setDetail(null);
@@ -86,7 +90,7 @@ export default function SqlGaOtVerification() {
         {loading && <p className="mt-4 text-sm text-slate-600">Loading...</p>}
         {!loading && items.length === 0 && <p className="mt-4 text-sm text-slate-600">No OT requests to verify.</p>}
         <div className="mt-3 space-y-2">{items.map(item => <button key={item.id} type="button"
-          onClick={() => void openRequest(item.id)} className="w-full rounded-lg border border-slate-200 p-3 text-left transition hover:border-brand hover:bg-blue-50">
+          onClick={() => void openRequest(item.id)} className="w-full rounded-lg border border-slate-200 p-3 text-left transition hover:border-brand hover:bg-surface-2">
           <span className="flex items-center justify-between gap-2"><strong className="text-brand">{item.requestNo}</strong><Badge>{item.verificationStatus}</Badge></span>
           <span className="mt-1 block text-sm text-ink">{item.usingDate} / {item.startTime} / {item.requesterName}</span>
         </button>)}</div>

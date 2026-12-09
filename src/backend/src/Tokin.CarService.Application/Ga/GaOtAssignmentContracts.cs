@@ -6,7 +6,7 @@ public sealed record GaOtAssignmentRider(
 public sealed record GaOtAssignmentUnit(
     Guid Id, string UnitCode, string LicensePlate, string VehicleType,
     string DriverName, string DriverPhone, IReadOnlyList<Guid> RiderIds,
-    string LineMessage, bool LineSent);
+    string LineMessage, bool LineSent, Guid? VehicleId = null);
 
 public sealed record GaOtAssignmentDetail(
     Guid Id, string RequestNo, string Status, int RevisionNumber,
@@ -16,7 +16,7 @@ public sealed record GaOtAssignmentDetail(
 
 public sealed record GaOtAssignUnitCommand(
     string? LicensePlate, string? VehicleType, string? DriverName,
-    string? DriverPhone, IReadOnlyList<Guid>? RiderIds);
+    string? DriverPhone, IReadOnlyList<Guid>? RiderIds, Guid? VehicleId = null);
 
 public sealed record GaOtAssignCommand(
     int ExpectedRevision, IReadOnlyList<GaOtAssignUnitCommand>? Units, string? Notes);

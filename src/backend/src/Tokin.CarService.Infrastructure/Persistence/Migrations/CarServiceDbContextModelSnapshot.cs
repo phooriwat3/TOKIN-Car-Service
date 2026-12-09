@@ -224,6 +224,100 @@ namespace Tokin.CarService.Infrastructure.Persistence.Migrations
                     b.ToTable("EmployeeDirectory", "core");
                 });
 
+            modelBuilder.Entity("Tokin.CarService.Domain.ReferenceData.FleetProvider", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("CompanyName")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<string>("ContactNumber")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyName")
+                        .IsUnique();
+
+                    b.ToTable("FleetProviders", "transport");
+                });
+
+            modelBuilder.Entity("Tokin.CarService.Domain.ReferenceData.FleetVehicle", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("Capacity")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ContactNumber")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("LicensePlate")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("NormalizedPlate")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("Ownership")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<Guid?>("ProviderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("VehicleType")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NormalizedPlate")
+                        .IsUnique();
+
+                    b.HasIndex("ProviderId");
+
+                    b.ToTable("FleetVehicles", "transport", t =>
+                        {
+                            t.HasCheckConstraint("CK_FleetVehicles_Capacity", "[Capacity] BETWEEN 1 AND 999");
+
+                            t.HasCheckConstraint("CK_FleetVehicles_Ownership", "[Ownership] IN ('company', 'regular_hire', 'temporary')");
+
+                            t.HasCheckConstraint("CK_FleetVehicles_Type", "[VehicleType] IN ('car', 'van', 'pickup', 'other')");
+                        });
+                });
+
             modelBuilder.Entity("Tokin.CarService.Domain.ReferenceData.UserAccount", b =>
                 {
                     b.Property<Guid>("Id")
@@ -389,6 +483,9 @@ namespace Tokin.CarService.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("datetimeoffset")
                         .HasDefaultValueSql("TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00')");
+
+                    b.Property<int>("DriverRevision")
+                        .HasColumnType("int");
 
                     b.Property<Guid>("TransportRequestId")
                         .HasColumnType("uniqueidentifier");
@@ -873,6 +970,9 @@ namespace Tokin.CarService.Infrastructure.Persistence.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("nvarchar(40)");
 
+                    b.Property<int>("DriverRevision")
+                        .HasColumnType("int");
+
                     b.Property<string>("LicensePlate")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -900,12 +1000,17 @@ namespace Tokin.CarService.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<Guid?>("VehicleId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("VehicleType")
                         .IsRequired()
                         .HasMaxLength(80)
                         .HasColumnType("nvarchar(80)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("VehicleId");
 
                     b.HasIndex("TransportAssignmentId", "UnitCode")
                         .IsUnique();
@@ -1067,6 +1172,26 @@ namespace Tokin.CarService.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_RequestAccessTokens_Hash", "LEN([TokenHash]) = 64 AND [TokenHash] NOT LIKE '%[^0-9a-f]%'");
                         });
+                });
+
+            modelBuilder.Entity("Tokin.CarService.Domain.Workflow.GaNotificationRead", b =>
+                {
+                    b.Property<Guid>("AdminId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OutboxMessageId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("ReadAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset")
+                        .HasDefaultValueSql("TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00')");
+
+                    b.HasKey("AdminId", "OutboxMessageId");
+
+                    b.HasIndex("OutboxMessageId");
+
+                    b.ToTable("GaNotificationReads", "workflow");
                 });
 
             modelBuilder.Entity("Tokin.CarService.Domain.Workflow.WorkflowDelivery", b =>
@@ -1246,6 +1371,16 @@ namespace Tokin.CarService.Infrastructure.Persistence.Migrations
                     b.Navigation("UserAccount");
                 });
 
+            modelBuilder.Entity("Tokin.CarService.Domain.ReferenceData.FleetVehicle", b =>
+                {
+                    b.HasOne("Tokin.CarService.Domain.ReferenceData.FleetProvider", "Provider")
+                        .WithMany()
+                        .HasForeignKey("ProviderId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Provider");
+                });
+
             modelBuilder.Entity("Tokin.CarService.Domain.ReferenceData.UserAccount", b =>
                 {
                     b.HasOne("Tokin.CarService.Domain.ReferenceData.Department", "Department")
@@ -1398,6 +1533,11 @@ namespace Tokin.CarService.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("Tokin.CarService.Domain.ReferenceData.FleetVehicle", null)
+                        .WithMany()
+                        .HasForeignKey("VehicleId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("TransportAssignment");
                 });
 
@@ -1429,6 +1569,21 @@ namespace Tokin.CarService.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("TransportRequest");
+                });
+
+            modelBuilder.Entity("Tokin.CarService.Domain.Workflow.GaNotificationRead", b =>
+                {
+                    b.HasOne("Tokin.CarService.Domain.ReferenceData.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("AdminId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Tokin.CarService.Domain.Workflow.WorkflowOutboxMessage", null)
+                        .WithMany()
+                        .HasForeignKey("OutboxMessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Tokin.CarService.Domain.Workflow.WorkflowDelivery", b =>

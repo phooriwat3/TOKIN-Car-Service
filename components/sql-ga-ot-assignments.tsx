@@ -1,4 +1,7 @@
 "use client";
+import { FleetVehiclePicker } from "./fleet-vehicle-picker";
+import { SqlTripDriverEditor } from "./sql-trip-driver-editor";
+import { BookingScheduleLink } from "./booking-schedule-link";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -13,7 +16,7 @@ type AssignedUnit = { id: string; unitCode: string; licensePlate: string; vehicl
   driverName: string; driverPhone: string; riderIds: string[]; lineMessage: string; lineSent: boolean };
 type Detail = QueueItem & { revisionNumber: number; endTime: string; notes: string | null;
   riders: Rider[]; units: AssignedUnit[] };
-type UnitForm = { key: number; licensePlate: string; vehicleType: string;
+type UnitForm = { key: number; vehicleId?: string; licensePlate: string; vehicleType: string;
   driverName: string; driverPhone: string; riderIds: string[] };
 type ErrorBody = { error?: string; title?: string; detail?: string; errors?: Record<string, string[]> };
 
@@ -52,7 +55,11 @@ export default function SqlGaOtAssignments() {
     finally { setLoading(false); }
   }
 
-  useEffect(() => { void refresh(); }, []);
+  useEffect(() => {
+    void refresh();
+    const id = new URLSearchParams(window.location.search).get("request");
+    if (id && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) void openRequest(id);
+  }, []);
 
   async function openRequest(id: string) {
     setError(""); setNotice(""); setDetail(null);
@@ -89,8 +96,8 @@ export default function SqlGaOtAssignments() {
       const updated = await read<Detail>(`/api/transport/ga/ot-assignments/${detail.id}/assign`, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ expectedRevision: detail.revisionNumber,
-          units: units.map(({ licensePlate, vehicleType, driverName, driverPhone, riderIds }) =>
-            ({ licensePlate, vehicleType, driverName, driverPhone, riderIds })), notes }),
+          units: units.map(({ vehicleId, licensePlate, vehicleType, driverName, driverPhone, riderIds }) =>
+            ({ ...(vehicleId ? { vehicleId } : { licensePlate, vehicleType }), driverName, driverPhone, riderIds })), notes }),
       });
       setDetail(updated); setNotice("Vehicles assigned. Requester notification is queued.");
       await refresh();
@@ -130,7 +137,7 @@ export default function SqlGaOtAssignments() {
         {loading && <p className="mt-4 text-sm text-slate-600">Loading...</p>}
         {!loading && queue.length === 0 && <p className="mt-4 text-sm text-slate-600">No verified OT requests.</p>}
         <div className="mt-3 space-y-2">{queue.map(item => <button key={item.id} type="button"
-          onClick={() => void openRequest(item.id)} className="w-full rounded-lg border border-slate-200 p-3 text-left transition hover:border-brand hover:bg-blue-50">
+          onClick={() => void openRequest(item.id)} className="w-full rounded-lg border border-slate-200 p-3 text-left transition hover:border-brand hover:bg-surface-2">
           <span className="flex items-center justify-between gap-2"><strong className="text-brand">{item.requestNo}</strong><Badge>{item.status}</Badge></span>
           <span className="mt-1 block text-sm text-ink">{item.usingDate} / {item.startTime} / {item.requesterName}</span>
         </button>)}</div>
@@ -139,6 +146,7 @@ export default function SqlGaOtAssignments() {
       </Card>
       <Card className="p-4 sm:p-6">{!detail ? <p className="text-sm text-slate-600">Select an OT request.</p> : <>
         <h2 className="text-lg font-bold text-ink">{detail.requestNo}</h2>
+        <BookingScheduleLink date={detail.usingDate} />
         <p className="mt-2 text-sm text-slate-600">{detail.usingDate}, {detail.startTime} to {detail.endTime}</p>
         <p className="text-sm text-slate-600">{detail.pickupLocation} to {detail.destination}</p>
         {detail.status === "Approved" ? <form onSubmit={(event) => void assign(event)} className="mt-5 space-y-5">
@@ -146,11 +154,14 @@ export default function SqlGaOtAssignments() {
           {units.map((unit, index) => <div key={unit.key} className="space-y-3 rounded-lg border border-slate-200 p-4">
             <div className="flex items-center justify-between"><h3 className="font-semibold text-ink">Vehicle {index + 1}</h3>
               {units.length > 1 && <Button type="button" variant="outline" onClick={() => setUnits(current => current.filter(x => x.key !== unit.key))}>Remove</Button>}</div>
+            <FleetVehiclePicker sqlServer value={unit.vehicleId} onSelect={vehicle => updateUnit(unit.key, {
+              vehicleId: vehicle?.id, licensePlate: vehicle?.licensePlate ?? "", vehicleType: vehicle?.vehicleType ?? "",
+            })} />
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Vehicle type"><Input required maxLength={80} value={unit.vehicleType} onChange={e => updateUnit(unit.key, { vehicleType: e.target.value })} /></Field>
-              <Field label="License plate"><Input required maxLength={40} value={unit.licensePlate} onChange={e => updateUnit(unit.key, { licensePlate: e.target.value })} /></Field>
-              <Field label="Driver name"><Input required maxLength={160} value={unit.driverName} onChange={e => updateUnit(unit.key, { driverName: e.target.value })} /></Field>
-              <Field label="Driver phone"><Input required maxLength={40} value={unit.driverPhone} onChange={e => updateUnit(unit.key, { driverPhone: e.target.value })} /></Field>
+              <Field label="Vehicle type"><Input required readOnly={Boolean(unit.vehicleId)} maxLength={80} value={unit.vehicleType} onChange={e => updateUnit(unit.key, { vehicleType: e.target.value })} /></Field>
+              <Field label="License plate"><Input required readOnly={Boolean(unit.vehicleId)} maxLength={40} value={unit.licensePlate} onChange={e => updateUnit(unit.key, { licensePlate: e.target.value })} /></Field>
+              <Field label="Driver name (optional)"><Input maxLength={160} value={unit.driverName} onChange={e => updateUnit(unit.key, { driverName: e.target.value })} /></Field>
+              <Field label="Driver phone (optional)"><Input type="tel" maxLength={40} value={unit.driverPhone} onChange={e => updateUnit(unit.key, { driverPhone: e.target.value })} /></Field>
             </div>
             <fieldset><legend className="text-sm font-semibold text-ink">Riders</legend>
               <div className="mt-2 space-y-2">{detail.riders.map(rider => <label key={rider.id} className="flex items-start gap-2 text-sm">
@@ -167,11 +178,15 @@ export default function SqlGaOtAssignments() {
           <Button type="submit" disabled={busy}>{busy ? "Saving..." : "Assign vehicles"}</Button>
         </form> : <div className="mt-5 space-y-5">{detail.units.map(unit => <div key={unit.id} className="rounded-lg border border-slate-200 p-4">
           <h3 className="font-semibold text-ink">Vehicle {unit.unitCode}: {unit.vehicleType} / {unit.licensePlate}</h3>
-          <p className="mt-1 text-sm text-slate-600">Driver: {unit.driverName} / {unit.driverPhone}</p>
+          <SqlTripDriverEditor bookingId={detail.id} unitId={unit.id} driverName={unit.driverName} driverPhone={unit.driverPhone}
+            onSaved={async () => {
+              const updated = await read<Detail>(`/api/transport/ga/ot-assignments/${detail.id}`);
+              setDetail(current => current?.id === updated.id ? updated : current);
+            }} />
           <pre className="mt-3 whitespace-pre-wrap rounded-md bg-slate-100 p-3 text-sm text-ink">{unit.lineMessage}</pre>
-          <div className="mt-3 flex flex-wrap gap-2"><Button type="button" variant="outline" disabled={busy}
+          <div className="mt-3 flex flex-wrap gap-2"><Button type="button" variant="outline" disabled={busy || !unit.driverName}
             onClick={() => void dispatch(unit, "copied")}>Copy LINE details</Button>
-            <Button type="button" disabled={busy || unit.lineSent} onClick={() => void dispatch(unit, "sent")}>{unit.lineSent ? "Sent recorded" : "Mark sent in LINE"}</Button></div>
+            <Button type="button" disabled={busy || !unit.driverName || unit.lineSent} onClick={() => void dispatch(unit, "sent")}>{unit.lineSent ? "Sent recorded" : "Mark sent in LINE"}</Button></div>
         </div>)}</div>}
       </>}</Card>
     </div>

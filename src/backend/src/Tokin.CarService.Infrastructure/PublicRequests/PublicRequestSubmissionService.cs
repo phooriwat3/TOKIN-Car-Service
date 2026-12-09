@@ -36,9 +36,7 @@ internal sealed class PublicRequestSubmissionService(
         var utcNow = timeProvider.GetUtcNow();
         var bangkokNow = TimeZoneInfo.ConvertTime(utcNow, BangkokTimeZone);
         var request = PublicRequestValidator.Validate(command, _options, bangkokNow);
-        var requestHash = Convert.ToHexStringLower(
-            System.Security.Cryptography.SHA256.HashData(
-                JsonSerializer.SerializeToUtf8Bytes(request, JsonOptions)));
+        var requestHash = SubmissionHash(request);
 
         await using var strategyContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
         var strategy = strategyContext.Database.CreateExecutionStrategy();
@@ -54,16 +52,24 @@ internal sealed class PublicRequestSubmissionService(
                 .SingleOrDefaultAsync(x => x.IdempotencyKey == idempotencyKey, cancellationToken);
             if (existing is not null)
             {
-                if (!string.Equals(existing.RequestHash, requestHash, StringComparison.Ordinal))
-                {
-                    throw new PublicRequestConflictException(
-                        "This idempotency key was already used for a different request.");
-                }
-
                 var savedResult = JsonSerializer.Deserialize<SubmitPublicRequestResult>(
                     existing.ResponseJson ?? string.Empty,
                     JsonOptions) ?? throw new InvalidOperationException(
                         "The stored idempotency response is invalid.");
+                if (!string.Equals(existing.RequestHash, requestHash, StringComparison.Ordinal))
+                {
+                    // Earlier submissions included urgency in their fingerprint. Compare
+                    // the original submission using today's fields, without touching its history.
+                    var originalJson = await dbContext.RequestRevisions.AsNoTracking()
+                        .Where(x => x.TransportRequestId == savedResult.RequestId && x.ChangeSource == "initial_submission")
+                        .Select(x => x.SnapshotJson)
+                        .SingleOrDefaultAsync(cancellationToken);
+                    var original = originalJson is null ? null :
+                        JsonSerializer.Deserialize<ValidatedPublicRequest>(originalJson, JsonOptions);
+                    if (original is null || SubmissionHash(original) != requestHash)
+                        throw new PublicRequestConflictException(
+                            "This idempotency key was already used for a different request.");
+                }
                 await transaction.CommitAsync(cancellationToken);
                 return savedResult;
             }
@@ -226,7 +232,10 @@ internal sealed class PublicRequestSubmissionService(
         });
     }
 
-    private static async Task<string> NextBookingNumberAsync(
+    private static string SubmissionHash(ValidatedPublicRequest request) => Convert.ToHexStringLower(
+        SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(request, JsonOptions)));
+
+    internal static async Task<string> NextBookingNumberAsync(
         CarServiceDbContext dbContext,
         int year,
         CancellationToken cancellationToken)
@@ -290,8 +299,6 @@ internal sealed class PublicRequestSubmissionService(
             WithStaff = request.WithStaff,
             VehiclePreference = VehiclePreference.Any,
             DriverRequired = true,
-            IsUrgent = request.IsImmediate || request.IsLateOt,
-            UrgentReason = request.UrgentReason,
             IsAfterHours = isOvertime,
             SourceSystem = isOvertime ? "tiger_space" : "transport_portal",
             SourceConfirmed = isOvertime && request.TigerSpaceConfirmed,

@@ -18,6 +18,7 @@ describe("booking queue query", () => {
       }),
     );
 
+    expect(query).not.toHaveProperty("urgent");
     expect(query).toMatchObject({
       page: 3,
       limit: 50,
@@ -28,7 +29,6 @@ describe("booking queue query", () => {
       dateTo: "2026-10-31",
       requestType: "overtime",
       assignmentStatus: "unassigned",
-      urgent: true,
     });
   });
 

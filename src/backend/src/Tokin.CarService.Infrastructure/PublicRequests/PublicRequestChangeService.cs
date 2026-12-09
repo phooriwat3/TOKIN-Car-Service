@@ -49,7 +49,7 @@ internal sealed class PublicRequestChangeService(
             request.EndTime.ToString("HH:mm", CultureInfo.InvariantCulture),
             request.PickupLocation, request.Destination, request.Purpose,
             request.MeetingPoint == MeetingPoint.LoadingArea ? "loading_area" : "front_area",
-            request.WithStaff, request.UrgentReason,
+            request.WithStaff,
             request.Passengers.OrderBy(x => x.Sequence).Select(x => x.Name).ToArray());
     }
 
@@ -93,7 +93,7 @@ internal sealed class PublicRequestChangeService(
                 new PublicApproverInput(request.ApproverName, request.ApproverEmail),
                 command.UsingDate, command.StartTime, command.EndTime,
                 command.PickupLocation, command.Destination, command.Purpose,
-                command.MeetingPoint, command.WithStaff, command.ImmediateReason,
+                command.MeetingPoint, command.WithStaff,
                 command.Passengers, null, false, null);
             var validated = PublicRequestValidator.Validate(input, _options,
                 TimeZoneInfo.ConvertTime(now, BangkokTimeZone));
@@ -112,8 +112,6 @@ internal sealed class PublicRequestChangeService(
             request.MeetingPoint = validated.MeetingPoint;
             request.WithStaff = validated.WithStaff;
             request.PassengerCount = Math.Max(1, validated.Passengers.Count);
-            request.IsUrgent = validated.IsImmediate;
-            request.UrgentReason = validated.UrgentReason;
             request.DecisionReason = null;
             request.Status = TransportRequestStatus.PendingApproval;
             request.RevisionNumber++;

@@ -216,7 +216,7 @@ export function BookingActivityLog({ booking }: { booking: Booking }) {
               ? "bg-rose-500 ring-rose-100"
               : ev.status === "pending"
               ? "bg-amber-500 ring-amber-100"
-              : "bg-blue-600 ring-blue-100";
+              : "bg-gray-600 ring-gray-100";
 
           return (
             <div key={ev.id} className="relative group">

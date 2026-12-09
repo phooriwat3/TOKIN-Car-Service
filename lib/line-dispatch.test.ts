@@ -41,7 +41,6 @@ const booking: Booking = {
   meetingPoint: "front_area",
   vehicleTypePref: "van",
   driverRequired: true,
-  urgent: false,
   afterHours: true,
   overtimeTransport: true,
   createdAt: "2026-10-24T08:00:00.000Z",

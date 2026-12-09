@@ -126,7 +126,7 @@ export function buildAssignmentPdf(
     78,
   );
   label("Driver", margin + 98, y + 9);
-  value(assignment.driver.name, margin + 98, y + 17, 73);
+  value(assignment.driver.name || "Driver pending", margin + 98, y + 17, 73);
   label("Vehicle color", margin + 6, y + 29);
   value(assignment.vehicle.color, margin + 6, y + 37, 78);
   label("Driver phone", margin + 98, y + 29);

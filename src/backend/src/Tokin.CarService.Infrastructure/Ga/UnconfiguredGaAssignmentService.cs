@@ -5,6 +5,8 @@ namespace Tokin.CarService.Infrastructure.Ga;
 
 internal sealed class UnconfiguredGaAssignmentService : IGaAssignmentService
 {
+    public Task<IReadOnlyList<GaScheduleTrip>> ScheduleAsync(Guid actorId, DateOnly start, CancellationToken cancellationToken) =>
+        throw new PublicRequestServiceUnavailableException();
     public Task<GaRequestPage> ListAsync(Guid actorId, int page, CancellationToken cancellationToken) =>
         throw new PublicRequestServiceUnavailableException();
     public Task<GaRequestDetail?> DetailAsync(Guid actorId, Guid requestId, CancellationToken cancellationToken) =>

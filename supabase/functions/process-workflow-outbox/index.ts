@@ -1,5 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { json } from "../_shared/http.ts";
+import { getTeamsDestination, postTeamsNotification } from "../_shared/teams-delivery.ts";
+import { prepareAssistedDelivery } from "../_shared/assisted-delivery.ts";
 
 type ClaimedMessage = {
   id: string;
@@ -10,20 +12,6 @@ type ClaimedMessage = {
   attempt_no: number;
   correlation_id: string;
   started_at: string;
-};
-
-const destinationFor = (
-  eventType: string,
-  payload: Record<string, unknown>,
-) => {
-  if (payload.audience === "admin" || eventType.startsWith("admin.")) {
-    return Deno.env.get("POWER_AUTOMATE_ADMIN_ALERT_FLOW_URL")?.trim() || "";
-  }
-  const statusFlow = Deno.env.get("POWER_AUTOMATE_REQUESTER_STATUS_FLOW_URL")?.trim();
-  if (statusFlow) return statusFlow;
-  if (eventType === "request.changes_requested")
-    return Deno.env.get("POWER_AUTOMATE_REQUESTER_MANAGE_FLOW_URL")?.trim() || "";
-  return "";
 };
 
 const safeError = (cause: unknown) => {
@@ -44,6 +32,10 @@ Deno.serve(async (request: Request) => {
   if (!supabaseUrl || !serviceRoleKey)
     return json({ error: "Service configuration is missing." }, 500);
 
+  const teams = getTeamsDestination(Deno.env);
+  const approvals = getTeamsDestination(Deno.env, "approval");
+  if (!teams && !approvals) return json({ error: "Teams notification service is unavailable." }, 503);
+
   const db = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false },
   });
@@ -60,7 +52,6 @@ Deno.serve(async (request: Request) => {
 
   const claimed = (data ?? []) as ClaimedMessage[];
   const results = await Promise.all(claimed.map(async (message) => {
-    const destination = destinationFor(message.event_type, message.payload);
     let success = false;
     let httpStatus: number | null = null;
     let workflowRunId: string | null = null;
@@ -68,24 +59,25 @@ Deno.serve(async (request: Request) => {
     let permanentFailure = false;
 
     try {
-      if (!destination)
-        throw new Error(`No delivery destination is configured for ${message.event_type}.`);
-      const response = await fetch(destination, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Correlation-ID": message.correlation_id,
-          "X-Idempotency-Key": message.id,
+      const approval = message.event_type === "request.approval_requested";
+      const destination = approval ? approvals : teams;
+      if (!destination) throw new Error("Teams destination is unavailable.");
+      const payload = await prepareAssistedDelivery(message.event_type, message.payload, Deno.env, supabaseUrl,
+        expectedSecret, async (action, hash) => {
+          const { error } = await db.rpc("issue_ga_assisted_review_link", { p_action_key: action, p_token_hash: hash });
+          if (error) throw new Error("Unable to issue approval review link.");
+        });
+      const response = await postTeamsNotification(destination, {
+        ...payload,
+        event: message.event_type,
+        delivery: {
+          messageId: message.id,
+          attempt: message.attempt_no,
+          correlationId: message.correlation_id,
         },
-        body: JSON.stringify({
-          ...message.payload,
-          delivery: {
-            messageId: message.id,
-            attempt: message.attempt_no,
-            correlationId: message.correlation_id,
-          },
-        }),
-        signal: AbortSignal.timeout(10_000),
+      }, {
+        "X-Correlation-ID": message.correlation_id,
+        "X-Idempotency-Key": message.id,
       });
       httpStatus = response.status;
       workflowRunId = response.headers.get("x-ms-workflow-run-id") ||

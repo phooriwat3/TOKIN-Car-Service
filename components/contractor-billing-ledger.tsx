@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Building2, FileSpreadsheet, Search } from "lucide-react";
-import { Card, Input } from "@/components/ui";
+import { Card, Field, Input } from "@/components/ui";
 import {
   aggregateContractorBilling,
   getContractorBillingLedger,
@@ -131,15 +131,13 @@ export function ContractorBillingLedger({ bookings }: { bookings: Booking[] }) {
               {selectedContractor ? ` · ${selectedContractor}` : ""}
             </h2>
           </div>
-          <div className="relative w-64">
-            <Search size={15} className="absolute left-3 top-2.5 text-slate-400" />
+          <Field label="Search ledger" icon={<Search size={17} />} className="w-full sm:w-64">
             <Input
-              className="pl-8 text-xs py-1.5"
               placeholder="Search booking, driver, plate..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
-          </div>
+          </Field>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">

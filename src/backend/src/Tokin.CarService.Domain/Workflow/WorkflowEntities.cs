@@ -58,3 +58,10 @@ public sealed class WorkflowDelivery
     public DateTimeOffset CompletedAtUtc { get; set; }
     public DateTimeOffset? NextRetryAtUtc { get; set; }
 }
+
+public sealed class GaNotificationRead
+{
+    public Guid AdminId { get; set; }
+    public Guid OutboxMessageId { get; set; }
+    public DateTimeOffset ReadAtUtc { get; set; }
+}

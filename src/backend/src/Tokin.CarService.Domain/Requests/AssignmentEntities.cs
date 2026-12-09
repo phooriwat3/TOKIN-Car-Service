@@ -19,6 +19,7 @@ public sealed class TransportUnit : AuditableEntity
 {
     public Guid TransportAssignmentId { get; set; }
     public TransportAssignment TransportAssignment { get; set; } = null!;
+    public Guid? VehicleId { get; set; }
     public string UnitCode { get; set; } = string.Empty;
     public string LicensePlate { get; set; } = string.Empty;
     public string VehicleDescription { get; set; } = string.Empty;
@@ -27,6 +28,7 @@ public sealed class TransportUnit : AuditableEntity
     public string DriverPhone { get; set; } = string.Empty;
     public string? ContractorName { get; set; }
     public decimal? TripRateThb { get; set; }
+    public int DriverRevision { get; set; }
     public bool DriverAccepted { get; set; }
     public DateTimeOffset? DriverAcceptedAtUtc { get; set; }
     public ICollection<TransportUnitRider> Riders { get; } = new List<TransportUnitRider>();
@@ -47,6 +49,7 @@ public sealed class DriverDispatchEvent
     public TransportRequest TransportRequest { get; set; } = null!;
     public Guid? TransportUnitId { get; set; }
     public TransportUnit? TransportUnit { get; set; }
+    public int DriverRevision { get; set; }
     public DriverDispatchAction Action { get; set; }
     public string Channel { get; set; } = "line_manual";
     public Guid? ActorAccountId { get; set; }

@@ -12,7 +12,7 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import { useApp } from "@/components/app-provider";
-import { Badge, Button, Card, Input } from "@/components/ui";
+import { Badge, Button, Card, Field, Input } from "@/components/ui";
 import { PageHeader } from "@/components/page-header";
 import { ContractorBillingLedger } from "./contractor-billing-ledger";
 import { DepartmentCostAllocation } from "./department-cost-allocation";
@@ -285,30 +285,20 @@ export function AdminReportWorkspace() {
                 </p>
               </div>
             </div>
-            <div className="relative mt-4">
-              <Search
-                size={16}
-                className="absolute left-3 top-3 text-gray-400"
-              />
+            <Field label="Search reports" icon={<Search size={17} />} className="mt-4">
               <Input
-                className="pl-9"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Request, employee, vehicle..."
               />
-            </div>
-            <div className="relative mt-3">
-              <CalendarDays
-                size={16}
-                className="absolute left-3 top-3 text-gray-400"
-              />
+            </Field>
+            <Field label="Report date" icon={<CalendarDays size={17} />} className="mt-2">
               <Input
-                className="pl-9"
                 type="date"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
               />
-            </div>
+            </Field>
             {(search || date) && (
               <button
                 className="mt-3 text-xs font-bold text-brand"
@@ -385,20 +375,20 @@ function Document({ report }: { report: Report }) {
   return (
     <section className="space-y-4">
       <Card className="overflow-hidden print:border-0 print:shadow-none">
-        <header className="border-b-4 border-orange-500 bg-brand px-6 py-5 text-white print:border-b-2 print:bg-white print:px-0 print:text-black">
+        <header className="border-b border-line bg-surface-2 px-6 py-5 text-ink print:bg-white print:px-0 print:text-black">
           <div className="flex justify-between gap-4">
             <div>
-              <p className="text-xs font-bold uppercase tracking-[.15em] text-blue-100 print:text-gray-500">
+              <p className="text-xs font-bold uppercase tracking-[.15em] text-gray-600 print:text-gray-500">
                 TOKIN Electronics (Thailand) Co., Ltd.
               </p>
               <h1 className="mt-1 text-2xl font-bold">
                 Vehicle Dispatch Report
               </h1>
-              <p className="text-sm text-blue-100 print:text-gray-600">
+              <p className="text-sm text-gray-600 print:text-gray-600">
                 For transport service provider
               </p>
             </div>
-            <div className="h-fit rounded-lg bg-white/10 px-4 py-3 text-right print:border">
+            <div className="h-fit rounded-lg border border-line bg-white px-4 py-3 text-right">
               <p className="text-xs">Request No.</p>
               <p className="font-bold">{booking.bookingNo}</p>
             </div>
@@ -424,7 +414,7 @@ function Document({ report }: { report: Report }) {
               key={group.key}
               className="break-inside-avoid overflow-hidden rounded-lg border border-gray-300"
             >
-              <div className="flex items-center justify-between gap-3 bg-blue-50 px-4 py-3">
+              <div className="flex items-center justify-between gap-3 bg-surface-2 px-4 py-3">
                 <div className="flex items-center gap-3">
                   <span className="grid h-8 w-8 place-items-center rounded-full bg-brand text-sm font-bold text-white">
                     {groupIndex + 1}

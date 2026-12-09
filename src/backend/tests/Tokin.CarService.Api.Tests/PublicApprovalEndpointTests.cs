@@ -50,7 +50,7 @@ public sealed class PublicApprovalEndpointTests
         public Task<PublicApprovalAccess?> ReadAsync(string? token, CancellationToken cancellationToken) =>
             Task.FromResult<PublicApprovalAccess?>(token == "valid-test-token"
                 ? new PublicApprovalAccess("CSR-2026-000001", "Test Employee", "GA", "Test Approver",
-                    "2026-10-28", "09:00", "12:00", "TOKIN", "Customer", "Visit", 1, false)
+                    "2026-10-28", "09:00", "12:00", "TOKIN", "Customer", "Visit", 1)
                 : null);
 
         public Task<PublicApprovalActionResult?> DecideAsync(

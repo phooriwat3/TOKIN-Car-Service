@@ -18,10 +18,10 @@ describe("business logic & off-site workflow helpers", () => {
   });
 
   it("returns appropriate badge classes by approver hierarchy tier", () => {
-    expect(getApproverBadgeClass("AGM.up")).toContain("purple");
-    expect(getApproverBadgeClass("Dept.Manager")).toContain("indigo");
-    expect(getApproverBadgeClass("Supervisor")).toContain("emerald");
-    expect(getApproverBadgeClass("Chief")).toContain("amber");
+    expect(getApproverBadgeClass("AGM.up")).toContain("bg-gray-700");
+    expect(getApproverBadgeClass("Dept.Manager")).toContain("bg-gray-200");
+    expect(getApproverBadgeClass("Supervisor")).toContain("bg-gray-50");
+    expect(getApproverBadgeClass("Chief")).toContain("bg-white");
   });
 
   it("calculates trip mileage correctly", () => {

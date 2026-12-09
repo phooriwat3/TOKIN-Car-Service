@@ -8,9 +8,10 @@ import {
   requiredText,
   sha256Hex,
   time,
+  validateDeparture,
 } from "../_shared/request-access.ts";
 import { companyEmail } from "../_shared/company-email.ts";
-import { confirmationEmail } from "../_shared/email-template.ts";
+import { getTeamsDestination, postTeamsNotification } from "../_shared/teams-delivery.ts";
 import { consumeRateLimit } from "../_shared/rate-limit.ts";
 import { requesterConfirmationCard } from "../_shared/audience-adaptive-card.ts";
 
@@ -31,7 +32,6 @@ type PublicRequest = {
   purpose: string;
   meetingPoint: "front_area" | "loading_area";
   withStaff?: boolean;
-  immediateReason?: string;
   passengers?: string[];
   overtimeEmployees?: Array<{
     employeeId: string;
@@ -62,11 +62,9 @@ Deno.serve(async (request: Request) => {
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-    const requesterManageFlowUrl = Deno.env.get(
-      "POWER_AUTOMATE_REQUESTER_MANAGE_FLOW_URL",
-    );
-    if (!supabaseUrl || !serviceRoleKey || !requesterManageFlowUrl)
-      return json({ error: "Service configuration is missing." }, 503);
+    const teams = getTeamsDestination(Deno.env);
+    if (!supabaseUrl || !serviceRoleKey || !teams)
+      return json({ error: "Teams notification service is unavailable." }, 503);
     const db = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false },
     });
@@ -86,8 +84,6 @@ Deno.serve(async (request: Request) => {
     if (!["outside_company", "overtime"].includes(payload.requestType))
       throw new Error("Request type is invalid.");
     const submittedAtBangkokMinutes = bangkokMinutes();
-    const isLateOt =
-      payload.requestType === "overtime" && submittedAtBangkokMinutes >= 15 * 60 + 30;
     if (
       payload.requestType === "overtime" &&
       (submittedAtBangkokMinutes < 8 * 60 || submittedAtBangkokMinutes >= 16 * 60)
@@ -155,19 +151,9 @@ Deno.serve(async (request: Request) => {
     const usingDate = date(payload.usingDate);
     const startTime = time(payload.startTime, "Start time");
     const endTime = time(payload.endTime, "End time");
+    validateDeparture(usingDate, startTime);
     if (endTime <= startTime)
       throw new Error("End time must be after start time.");
-    const todayParts = new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Asia/Bangkok", year: "numeric", month: "2-digit", day: "2-digit",
-    }).formatToParts(new Date());
-    const bangkokToday = `${todayParts.find((part) => part.type === "year")?.value}-${todayParts.find((part) => part.type === "month")?.value}-${todayParts.find((part) => part.type === "day")?.value}`;
-    const [startHour, startMinute] = startTime.split(":").map(Number);
-    const minutesUntilPickup = startHour * 60 + startMinute - bangkokMinutes();
-    const isImmediateOutsideCompany = payload.requestType === "outside_company" &&
-      usingDate === bangkokToday && minutesUntilPickup <= 60;
-    const immediateReason = isImmediateOutsideCompany
-      ? requiredText(payload.immediateReason, "Immediate business reason", 1000)
-      : null;
 
     const passengers = (payload.passengers ?? [])
       .map((x) => requiredText(x, "Passenger name", 200))
@@ -246,10 +232,6 @@ Deno.serve(async (request: Request) => {
         with_staff: Boolean(payload.withStaff),
         vehicle_type_pref: "any",
         driver_required: true,
-        urgent: isLateOt || isImmediateOutsideCompany,
-        urgent_reason: isLateOt
-          ? "Submitted after the 15:30 OT approval batch cutoff."
-          : immediateReason,
         after_hours: payload.requestType === "overtime",
         overtime_transport: payload.requestType === "overtime",
       })
@@ -323,30 +305,6 @@ Deno.serve(async (request: Request) => {
       });
     if (confirmationTokenError) throw confirmationTokenError;
 
-    const emailRequest = {
-      requestNo: booking.booking_no,
-      requestType: payload.requestType,
-      requesterName,
-      requesterDepartment,
-      approverName,
-      usingDate,
-      startTime,
-      endTime,
-      pickupLocation: payload.pickupLocation,
-      destination: payload.destination,
-      purpose: payload.purpose,
-      meetingPoint: payload.meetingPoint,
-      withStaff: payload.withStaff,
-      immediateAction: isImmediateOutsideCompany,
-      immediateReason,
-      passengers,
-      overtimeEmployees,
-    };
-    const requesterEmailTemplate = confirmationEmail({
-      ...emailRequest,
-      confirmationUrl,
-      expiresAt: confirmationTokenExpiresAt,
-    });
     const adaptiveCard = requesterConfirmationCard({
       requestNo: booking.booking_no,
       requestType: payload.requestType,
@@ -358,56 +316,19 @@ Deno.serve(async (request: Request) => {
       confirmationUrl,
       expiresAt: confirmationTokenExpiresAt,
     });
-    let confirmationDeliveryStatus: "sent" | "failed" | "not_configured" =
-      "not_configured";
-    if (requesterManageFlowUrl) {
-      try {
-        const response = await fetch(requesterManageFlowUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            schemaVersion: 1,
-            event: "request.confirmation_required",
-            audience: "requester",
-            requestId: booking.id,
-            requestNo: booking.booking_no,
-            requestType: payload.requestType,
-            requester: {
-              name: requesterName,
-              email: requesterEmail,
-              department: requesterDepartment,
-            },
-            recipient: {
-              name: requesterName,
-              email: requesterEmail,
-            },
-            approver: { name: approverName, email: approverEmail },
-            usingDate,
-            startTime,
-            endTime,
-            pickupLocation: payload.pickupLocation,
-            destination: payload.destination,
-            purpose: payload.purpose,
-            immediateAction: isImmediateOutsideCompany,
-            immediateReason,
-            teamsNotification: {
-              event: "request_confirmation_required",
-              audience: "requester",
-              priority: "normal",
-              title: "Confirm your transport request",
-              message: `${requesterName} · ${department.code} · ${usingDate} ${startTime}-${endTime}`,
-              actionUrl: confirmationUrl,
-            },
-            confirmationUrl,
-            expiresAt: confirmationTokenExpiresAt,
-            adaptiveCard,
-            ...requesterEmailTemplate,
-          }),
-        });
-        confirmationDeliveryStatus = response.ok ? "sent" : "failed";
-      } catch {
-        confirmationDeliveryStatus = "failed";
-      }
+    let confirmationDeliveryStatus: "sent" | "failed" = "failed";
+    try {
+      const response = await postTeamsNotification(teams, {
+        event: "request.confirmation_required",
+        audience: "requester",
+        requestId: booking.id,
+        requestNo: booking.booking_no,
+        recipient: { email: requesterEmail },
+        adaptiveCard,
+      }, { "X-Idempotency-Key": `request-confirmation:${booking.id}` });
+      confirmationDeliveryStatus = response.ok ? "sent" : "failed";
+    } catch {
+      confirmationDeliveryStatus = "failed";
     }
 
     await db

@@ -37,7 +37,16 @@ export interface User {
   department: string;
   role: Role;
 }
+export interface ServiceProvider {
+  id: string;
+  companyName: string;
+  contactNumber: string | null;
+  active: boolean;
+}
 export interface Vehicle {
+  ownership?: "company" | "regular_hire" | "temporary";
+  providerId?: string | null;
+  contactNumber?: string | null;
   id: string;
   licensePlate: string;
   brand: string;
@@ -45,7 +54,7 @@ export interface Vehicle {
   type: VehicleType;
   capacity: number;
   color: string;
-  year: number;
+  year?: number;
   active: boolean;
   notes?: string;
 }
@@ -61,6 +70,7 @@ export interface Driver {
   notes?: string;
 }
 export interface ManualTransportUnit {
+  vehicleId?: string;
   unitId: string;
   licensePlate: string;
   brand: string;
@@ -170,8 +180,6 @@ export interface Booking {
   withStaff?: boolean;
   vehicleTypePref: VehicleType | "any";
   driverRequired: boolean;
-  urgent: boolean;
-  urgentReason?: string;
   afterHours: boolean;
   overtimeTransport: boolean;
   sourceSystem?: "transport_portal" | "tiger_space";
@@ -179,6 +187,7 @@ export interface Booking {
   sourceConfirmed?: boolean;
   requestOrigin?: RequestOrigin;
   createdByName?: string;
+  createdById?: string;
   otVerificationStatus?: OtVerificationStatus;
   otVerificationMode?: OtVerificationMode;
   otVerifiedAt?: string;
@@ -216,6 +225,7 @@ export interface AppNotification {
 }
 
 export interface AppData {
+  serviceProviders?: ServiceProvider[];
   bookings: Booking[];
   vehicles: Vehicle[];
   drivers: Driver[];

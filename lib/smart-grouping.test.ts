@@ -22,7 +22,6 @@ function makeBooking(partial: Partial<Booking>): Booking {
     meetingPoint: "front_area",
     vehicleTypePref: "van",
     driverRequired: true,
-    urgent: false,
     afterHours: true,
     overtimeTransport: true,
     requestType: "overtime",

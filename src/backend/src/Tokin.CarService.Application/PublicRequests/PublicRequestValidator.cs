@@ -88,18 +88,10 @@ public static partial class PublicRequestValidator
             }
         }
 
-        var isImmediate = requestType == TransportRequestType.OutsideCompany
-            && usingDate == today
-            && startTime.ToTimeSpan() - TimeOnly.FromDateTime(nowInBangkok.DateTime).ToTimeSpan()
-                <= TimeSpan.FromMinutes(60);
         if (usingDate == today && startTime <= TimeOnly.FromDateTime(nowInBangkok.DateTime))
         {
             Add(errors, "startTime", "Start time must be later than the current Thailand time.");
         }
-
-        var immediateReason = isImmediate
-            ? Required(command.ImmediateReason, "immediateReason", 1000, errors)
-            : Optional(command.ImmediateReason, 1000);
 
         if (!string.IsNullOrWhiteSpace(command.Website))
         {
@@ -111,9 +103,6 @@ public static partial class PublicRequestValidator
             throw new PublicRequestValidationException(
                 errors.ToDictionary(x => x.Key, x => x.Value.ToArray(), StringComparer.Ordinal));
         }
-
-        var isLateOt = requestType == TransportRequestType.Overtime
-            && TimeOnly.FromDateTime(nowInBangkok.DateTime) >= new TimeOnly(15, 30);
 
         return new ValidatedPublicRequest(
             requestType,
@@ -132,9 +121,6 @@ public static partial class PublicRequestValidator
             purpose,
             meetingPoint,
             command.WithStaff,
-            isImmediate,
-            isLateOt,
-            isLateOt ? "Submitted after the 15:30 OT planning cutoff." : immediateReason,
             passengers,
             overtimeRiders,
             command.TigerSpaceConfirmed,
@@ -397,9 +383,6 @@ public sealed record ValidatedPublicRequest(
     string Purpose,
     MeetingPoint MeetingPoint,
     bool WithStaff,
-    bool IsImmediate,
-    bool IsLateOt,
-    string? UrgentReason,
     IReadOnlyList<string> Passengers,
     IReadOnlyList<ValidatedOvertimeRider> OvertimeRiders,
     bool TigerSpaceConfirmed,

@@ -19,7 +19,14 @@ public sealed class PublicRequestValidatorTests
         Assert.Equal("phooriwat.pungpech@yageo.com", validated.RequesterEmail);
         Assert.Equal("GA", validated.DepartmentCode);
         Assert.Equal(2, validated.Passengers.Count);
-        Assert.False(validated.IsImmediate);
+    }
+
+    [Fact]
+    public void SameDayDepartureWithinAnHourUsesStandardApproval()
+    {
+        var request = CreateValidCommand() with { UsingDate = "2026-10-27", StartTime = "10:30" };
+        var validated = PublicRequestValidator.Validate(request, CreateOptions(), BangkokNow);
+        Assert.Equal("approver@yageo.com", validated.ApproverEmail);
     }
 
     [Fact]
@@ -111,7 +118,6 @@ public sealed class PublicRequestValidatorTests
         "Customer visit",
         "front_area",
         true,
-        null,
         ["Employee One", "Employee Two"],
         [],
         false,

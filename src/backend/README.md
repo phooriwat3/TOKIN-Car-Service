@@ -93,17 +93,17 @@ The hosted API fails at startup when its database connection, key directory, or 
 Configure the hosted delivery worker through the API host's secret store:
 
 ```text
-WorkflowDelivery__EndpointUrl=https://approved-email-webhook.example/trigger
+WorkflowDelivery__TeamsEndpointUrl=https://approved-teams-webhook.example/trigger
 WorkflowDelivery__AppBaseUrl=https://approved-transport-site.example/
 WorkflowDelivery__SharedSecret=<at least 32 random characters>
-WorkflowDelivery__GaNotificationEmail=<approved GA mailbox>
+WorkflowDelivery__GaNotificationEmail=<approved GA Teams account address>
 ```
 
-The worker posts JSON with `deduplicationKey`, `recipientEmail`, `emailSubject`, and `emailBodyHtml` to the fixed HTTPS endpoint. It sends `x-workflow-secret` and `Idempotency-Key` headers. Configure the receiving flow to validate the shared secret, send the supplied email to the supplied recipient, and suppress duplicate `Idempotency-Key` values before sending. The webhook URL and secret remain server-side. A 2xx response means the provider accepted delivery; the API records the attempt, retries failures with backoff, and dead-letters exhausted messages. If the process stops after the provider accepts a message but before SQL records success, it may retry; provider-side deduplication is required. The worker never logs the confirmation token or email body.
+The worker posts a Teams Adaptive Card to the configured HTTPS workflow. See the [shared delivery contract](../../docs/runbooks/WORKFLOW_OUTBOX_OPERATIONS.md). The endpoint and secret stay server-side. The API records each attempt, retries failures with backoff, and dead-letters exhausted messages. The flow deduplicates deliveries using the idempotency header. The recipient address identifies a company Teams account.
 
 After requester confirmation, the API creates a separate 72-hour, one-use approval token tied to the assigned approver and current request revision. The approver email includes a link to `/request/approve` in SQL Server mode. The API rechecks the approver's active account and department assignment when opening the link and when submitting a decision. `POST /api/v1/approvals/access` returns the trip summary. `POST /api/v1/approvals/action` accepts `approve`, `reject`, or `request_changes`; the last two require a reason. A decision consumes the token, stores an approval record and revision, changes request status, and queues requester and GA notices in one transaction. Reusing the link cannot record a second decision. GA notices go to the configured mailbox.
 
-For outside-company requests, Request changes issues a separate seven-day, one-use requester link to `/request/manage`. The SQL Server page shows the approver's reason and lets the requester correct trip date, time, locations, purpose, meeting point, passengers, staff travel, and urgent reason. `POST /api/v1/requests/change/access` reads the current revision; `POST /api/v1/requests/change/resubmit` validates the edited details and atomically consumes the link, records a revision, and queues a fresh 72-hour approver link. Requester and approver identities cannot be changed through this link. Invalid edits leave the link usable. OT requests are not part of this edit flow.
+For outside-company requests, Request changes issues a separate seven-day, one-use requester link to `/request/manage`. The SQL Server page shows the approver's reason and lets the requester correct trip date, time, locations, purpose, meeting point, passengers, and staff travel. `POST /api/v1/requests/change/access` reads the current revision; `POST /api/v1/requests/change/resubmit` validates the edited details and atomically consumes the link, records a revision, and queues a fresh 72-hour approver link. Requester and approver identities cannot be changed through this link. Invalid edits leave the link usable. OT requests are not part of this edit flow.
 
 An approval or requester-edit link verifies possession of the message, not the person's identity if it is forwarded. The company must approve this access model before production use. OT verification notices use the configured GA mailbox; a GA administrator checks Tiger Space manually. Keep the production switch off until the real provider and recipient policy are tested. The disposable SQL integration test uses a fake sender and sends no real messages.
 

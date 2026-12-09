@@ -28,8 +28,6 @@ export const bookingSchema = z
     meetingPoint: z.enum(["front_area", "loading_area"]),
     vehicleTypePref: z.enum(["van", "car", "pickup", "other", "any"]),
     driverRequired: z.boolean(),
-    urgent: z.boolean(),
-    urgentReason: z.string().optional(),
     afterHours: z.boolean(),
     overtimeTransport: z.boolean(),
     passengerNames: z.string().optional(),
@@ -41,12 +39,6 @@ export const bookingSchema = z
         path: ["endTime"],
         message: "End time must be after start time",
       });
-    if (d.urgent && !d.urgentReason?.trim())
-      ctx.addIssue({
-        code: "custom",
-        path: ["urgentReason"],
-        message: "Urgent reason is required",
-      });
     if (d.overtimeTransport && !d.passengerNames?.trim())
       ctx.addIssue({
         code: "custom",
@@ -54,7 +46,7 @@ export const bookingSchema = z
         message: "Passenger list is required",
       });
     const todayStr = getBangkokDateString();
-    if (!d.urgent && d.usingDate <= todayStr)
+    if (d.usingDate <= todayStr)
       ctx.addIssue({
         code: "custom",
         path: ["usingDate"],

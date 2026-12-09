@@ -1,5 +1,4 @@
 import { adminAlertCard } from "./audience-adaptive-card.ts";
-import { adminAlertEmail } from "./email-template.ts";
 
 type AdminNotificationInput = {
   requestId: string;
@@ -12,11 +11,9 @@ type AdminNotificationInput = {
   endTime: string;
   pickupLocation: string;
   destination: string;
-  purpose: string;
   reviewUrl: string;
   recipientName: string;
   recipientEmail: string;
-  urgent?: boolean;
   exception?: string | null;
 };
 
@@ -40,7 +37,7 @@ const adminNotification = (input: AdminNotificationInput) => ({
   endTime: input.endTime,
   pickupLocation: input.pickupLocation,
   destination: input.destination,
-  priority: input.urgent || input.exception ? "high" : "normal",
+  priority: input.exception ? "high" : "normal",
   reviewUrl: input.reviewUrl,
   adaptiveCard: adminAlertCard({
     requestNo: input.requestNo,
@@ -53,22 +50,6 @@ const adminNotification = (input: AdminNotificationInput) => ({
     pickupLocation: input.pickupLocation,
     destination: input.destination,
     reviewUrl: input.reviewUrl,
-    urgent: input.urgent,
-    exception: input.exception,
-  }),
-  ...adminAlertEmail({
-    requestNo: input.requestNo,
-    requestType: input.requestType,
-    requesterName: input.requesterName,
-    requesterDepartment: input.requesterDepartment,
-    usingDate: input.usingDate,
-    startTime: input.startTime,
-    endTime: input.endTime,
-    pickupLocation: input.pickupLocation,
-    destination: input.destination,
-    purpose: input.purpose,
-    reviewUrl: input.reviewUrl,
-    urgent: input.urgent,
     exception: input.exception,
   }),
 });

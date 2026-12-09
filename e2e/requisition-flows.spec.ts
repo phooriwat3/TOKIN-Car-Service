@@ -1,29 +1,267 @@
 import { test, expect } from "@playwright/test";
+import { getBangkokDateString } from "../lib/date-format";
 
-test.describe("TOKIN Car Service — Critical Operational Flows", () => {
-  test("Health check endpoint responds with 200 OK and healthy status", async ({ request }) => {
-    const response = await request.get("/api/health");
-    expect(response.status()).toBe(200);
+const usingHostedTarget = Boolean(process.env.BASE_URL);
 
-    const data = await response.json();
-    expect(data.status).toBe("healthy");
-    expect(data.version).toBe("2.0.0");
-    expect(data.uptimeSeconds).toBeGreaterThanOrEqual(0);
+test("advertises a standalone app with phone home-screen icons", async ({ page }) => {
+  await page.goto("/request");
+
+  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/manifest.webmanifest");
+  await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute("sizes", "180x180");
+  const response = await page.request.get("/manifest.webmanifest");
+  await expect(response).toBeOK();
+  const manifest = await response.json();
+  expect(manifest).toMatchObject({ start_url: "/request", display: "standalone" });
+  expect(manifest.icons).toEqual(expect.arrayContaining([
+    expect.objectContaining({ sizes: "192x192", type: "image/png" }),
+    expect.objectContaining({ sizes: "512x512", type: "image/png" }),
+  ]));
+  for (const icon of manifest.icons) {
+    const iconResponse = await page.request.get(icon.src);
+    await expect(iconResponse).toBeOK();
+    expect(iconResponse.headers()["content-type"]).toContain("image/png");
+  }
+});
+
+test("reports database readiness without exposing diagnostics", async ({ request }) => {
+  const response = await request.get("/api/health");
+  expect(response.status()).toBe(usingHostedTarget ? 200 : 503);
+  expect(response.headers()["cache-control"]).toContain("no-store");
+  expect(await response.json()).toEqual(
+    usingHostedTarget
+      ? { status: "healthy", checks: { database: "up" } }
+      : { status: "unavailable", checks: { database: "down" } },
+  );
+});
+
+test("keeps booking and tracking actions on the first screen of a small phone", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/request");
+
+  await expect(page.locator('img:not([alt="YAGEO Tokin"])')).toHaveCount(0);
+  const services = page.getByRole("navigation", { name: "Transport services" });
+  await expect(services.getByRole("link", { name: /Off-site booking/ })).toBeInViewport({ ratio: 1 });
+  await expect(services.getByRole("link", { name: /Overtime transport/ })).toBeInViewport({ ratio: 1 });
+  const tracking = services.getByRole("link", { name: /Track request/ });
+  await expect(tracking).toBeInViewport({ ratio: 1 });
+  await tracking.click();
+
+  await expect(page.getByLabel("Secure management link")).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "Open request" })).toBeInViewport({ ratio: 1 });
+});
+
+test("floats the booking labels as fields receive focus and values", async ({ page }) => {
+  test.skip(usingHostedTarget, "Exercise the local demo with browser-only input.");
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/request/car-service");
+
+  const email = page.getByLabel("Company email", { exact: true });
+  const department = page.getByLabel("Department", { exact: true });
+  const labelInBorder = (control: typeof email) => control.evaluate((element) => {
+    const label = (element as HTMLInputElement).labels?.[0]?.firstElementChild;
+    if (!label) return false;
+    const bounds = label.getBoundingClientRect();
+    const border = element.getBoundingClientRect().top;
+    return bounds.top < border && bounds.bottom > border;
   });
 
-  test("Public OT requisition page renders cutoff countdown badge", async ({ page }) => {
-    await page.goto("/request/overtime");
+  await expect(email).toBeVisible();
+  await expect.poll(() => labelInBorder(email)).toBe(false);
+  await email.focus();
+  await expect.poll(() => labelInBorder(email)).toBe(true);
+  await email.fill("test-requester@yageo.com");
+  await department.focus();
+  await expect.poll(() => labelInBorder(email)).toBe(true);
+  await expect.poll(() => labelInBorder(department)).toBe(true);
+  await department.selectOption("IT");
+  await email.focus();
+  await expect.poll(() => labelInBorder(department)).toBe(true);
+  await email.clear();
+  await department.focus();
+  await expect.poll(() => labelInBorder(email)).toBe(false);
 
-    // Verify main headings and brand elements
-    await expect(page.locator("h1, h2").first()).toBeVisible();
+  await email.fill("test-requester@yageo.com");
+  await page.locator("#employee-search").fill("Test Employee");
+  await page.locator("#employee-number").fill("1234567");
+  await page.locator("#approver-search").fill("Test Approver");
+  await page.locator("#approver-email").fill("test-approver@yageo.com");
+  await page.locator("#confirm-self").check();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
 
-    // Verify presence of cutoff or timing indicator
-    const countdownOrBadge = page.locator("text=/ตัดรอบ|15:30|Cutoff/i").first();
-    await expect(countdownOrBadge).toBeVisible();
+  const date = page.getByLabel("Travel date", { exact: true });
+  const time = page.getByLabel("Start time", { exact: true });
+  const purpose = page.getByLabel("Purpose / work summary", { exact: true });
+  await expect(date).toBeVisible();
+  await expect.poll(() => labelInBorder(date)).toBe(true);
+  await expect.poll(() => labelInBorder(time)).toBe(true);
+  await date.clear();
+  await purpose.focus();
+  await expect.poll(() => labelInBorder(date)).toBe(false);
+  await expect.poll(() => labelInBorder(purpose)).toBe(true);
+  await purpose.fill("Supplier visit");
+  await date.focus();
+  await expect.poll(() => labelInBorder(date)).toBe(true);
+  await expect.poll(() => labelInBorder(purpose)).toBe(true);
+});
+
+for (const width of [320, 375, 390]) {
+  test(`employee booking and tracking fit a ${width}px screen`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    for (const route of ["/request/car-service", "/request/overtime", "/request/track"]) {
+      await page.goto(route);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      if (route !== "/request/track") await expect(page.locator("#company-email")).toBeEditable();
+    }
   });
+}
 
-  test("Navigation to bookings list renders booking records", async ({ page }) => {
-    await page.goto("/bookings");
-    await expect(page).toHaveTitle(/Booking|Transport|TOKIN/i);
-  });
+test("shows validation and retains trip details across review and edit", async ({ page }) => {
+  test.skip(usingHostedTarget, "Exercise the local demo with browser-only input.");
+  await page.setViewportSize({ width: 375, height: 844 });
+  await page.goto("/request/car-service");
+  await expect(page.locator("#destination")).toBeHidden();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page.locator("#validation-summary")).toContainText("company directory");
+  await expect(page.locator("#employee-search")).toBeFocused();
+  expect(await page.locator("#employee-search").evaluate((input) => {
+    const bounds = input.getBoundingClientRect();
+    return document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2) === input;
+  })).toBe(true);
+
+  await page.locator("#company-email").fill("test-requester@yageo.com");
+  await page.locator("#employee-search").fill("Test Employee");
+  await page.locator("#employee-number").fill("1234567");
+  await page.locator("#department").selectOption("IT");
+  await page.locator("#approver-search").fill("Test Approver");
+  await page.locator("#approver-email").fill("test-approver@yageo.com");
+  await page.locator("#confirm-self").check();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page.locator("#company-email")).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Trip and schedule" })).toBeFocused();
+  await page.getByRole("button", { name: "Review request" }).click();
+  await expect(page.locator("#destination-error")).toHaveText("Destination is required.");
+  await expect(page.locator("#destination")).toBeFocused();
+  await page.locator("#using-date").fill(getBangkokDateString(new Date(Date.now() + 2 * 86400000)));
+  await page.locator("#destination").fill("Supplier office");
+  await page.getByRole("button", { name: "Add another stop" }).click();
+  await page.locator("#destination-stop-2").fill("Warehouse");
+  await page.locator("#destination").clear();
+  await page.getByRole("button", { name: "Review request" }).click();
+  await expect(page.locator("#validation-summary")).toContainText("Destination is required");
+  await expect(page.locator("#destination-stop-2")).toHaveValue("Warehouse");
+  await page.locator("#destination").fill("Supplier office");
+  await page.locator("#purpose").fill("Supplier visit");
+  await page.getByText("Additional trip options").click();
+  await page.getByRole("checkbox", { name: /Travel with GA staff/ }).check();
+  await page.getByRole("button", { name: "Review request" }).click();
+  await expect(page.getByRole("heading", { name: "Review and submit" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Review and submit" }).getByText("Supplier office → Warehouse")).toBeVisible();
+  await expect(page.getByText("Test Approver (test-approver@yageo.com)", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Submit request" })).toBeVisible();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page.locator("#destination")).toHaveValue("Supplier office");
+  await expect(page.locator("#destination-stop-2")).toHaveValue("Warehouse");
+  await expect(page.getByText("GA staff included")).toBeVisible();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page.locator("#approver-email")).toHaveValue("test-approver@yageo.com");
+});
+
+test("guides an overtime booking through details and review and preserves the drop-off", async ({ page }) => {
+  test.skip(usingHostedTarget, "Exercise the local demo with browser-only input.");
+  const today = getBangkokDateString();
+  await page.clock.install({ time: new Date(`${today}T10:00:00+07:00`) });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/request/overtime");
+  await expect(page.locator("#drop-off-location")).toBeVisible();
+  await page.locator("#company-email").fill("test-requester@yageo.com");
+  await page.locator("#employee-search").fill("Test Employee");
+  await page.locator("#employee-number").fill("1234567");
+  await page.locator("#department").selectOption("IT");
+  await page.locator("#confirm-self").check();
+  await expect(page.getByRole("heading", { name: "Trip and schedule" })).toBeVisible();
+  await page.getByRole("button", { name: "Review request" }).click();
+  await expect(page.locator("#validation-summary")).toContainText("Passenger mobile phone number is required");
+  await page.locator("#passenger-phone").fill("0812345678");
+  await page.locator("#drop-off-location").fill("Company shuttle stop");
+  await page.getByRole("button", { name: "Review request" }).click();
+  await expect(page.getByRole("region", { name: "Review and submit" }).getByText("Company shuttle stop", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page.locator("#drop-off-location")).toHaveValue("Company shuttle stop");
+});
+
+test("links tracking errors back to the Teams request instructions", async ({ page }) => {
+  await page.goto("/request/track");
+  await page.getByLabel("Secure management link").fill("invalid");
+  await page.getByRole("button", { name: "Open request" }).click();
+  await expect(page.locator("#secure-link-error")).toContainText("complete request or assignment link");
+  await expect(page.getByLabel("Secure management link")).toHaveAttribute("aria-invalid", "true");
+  await page.getByLabel("Secure management link").fill("");
+  await expect(page.locator("#secure-link-error")).toHaveCount(0);
+});
+
+test("keeps the booking queue and schedule accessible on mobile", async ({ page }) => {
+  test.skip(usingHostedTarget, "Exercise operations with existing demo records.");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/admin/login");
+  await page.getByRole("button", { name: "Continue as administrator" }).click();
+  await expect(page).toHaveURL(/\/admin\/bookings$/);
+  await expect(page.getByRole("combobox", { name: "Switch demo role" })).toHaveValue("admin");
+  const menu = page.getByRole("button", { name: "Open navigation menu" });
+  await menu.click();
+  const drawer = page.getByRole("dialog", { name: "Administration" });
+  await expect(drawer).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(drawer).not.toBeVisible();
+  await expect(menu).toBeFocused();
+  await menu.click();
+  await drawer.getByRole("link", { name: "Bookings", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Bookings", exact: true })).toBeVisible();
+
+  const queue = page.getByRole("list", { name: "Transport requests" });
+  const search = page.getByRole("textbox", { name: "Search requests" });
+  await expect(queue).toBeVisible();
+  await page.getByLabel("Sort requests").selectOption("destination:false");
+  await search.fill("no-such-demo-request");
+  await expect(page.getByText("No matching requests")).toBeVisible();
+  await search.fill("CSR-2026-000101");
+  await expect(queue.getByRole("link", { name: "CSR-2026-000101" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+  await page.goto("/admin/calendar");
+  await expect(page.getByRole("heading", { name: "Schedule", exact: true })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Availability on the selected date" })).toBeVisible();
+  await page.getByRole("button", { name: "Week calendar" }).click();
+  await expect(page.getByText(/Week of /)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.getByRole("button", { name: "Collapse sidebar" }).click();
+  await expect(page.getByRole("link", { name: "Schedule" })).toBeVisible();
+  await page.getByRole("button", { name: "Expand sidebar" }).click();
+  await expect(page.getByRole("link", { name: "Schedule" })).toHaveAttribute("aria-current", "page");
+});
+
+test("shows the OT booking window", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-09T11:23:00+07:00") });
+  await page.goto("/request/overtime");
+
+  await expect(page.getByText("Booking window: 08:00–16:00", { exact: true })).toBeVisible();
+  await expect(page.getByText("4 hours 7 minutes remaining before the standard cutoff (15:30)", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "View OT transport rules" })).toBeVisible();
+});
+
+test("presents the appropriate administration entry for the target", async ({ page }) => {
+  await page.goto(usingHostedTarget ? "/admin/bookings" : "/admin/login");
+
+  await expect(page).toHaveURL(/\/admin\/login$/);
+  await expect(page.getByRole("heading", {
+    name: usingHostedTarget ? "Sign in to administration" : "Preview the workspace",
+  })).toBeVisible();
+});
+
+test("directs account recovery to Microsoft Teams", async ({ page }) => {
+  await page.goto("/admin/recover");
+  await expect(page.getByText(/Contact your TOKIN system administrator in Microsoft Teams/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Send recovery link" })).toHaveCount(0);
 });

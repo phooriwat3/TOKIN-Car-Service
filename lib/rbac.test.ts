@@ -5,7 +5,6 @@ import {
   canAccessFinancialLedger,
   canApproveDepartment,
   canDispatchVehicles,
-  canSubmitPriorityRequest,
   canViewUnmaskedPii,
   filterBookingForRole,
 } from "./rbac";
@@ -56,12 +55,6 @@ describe("Enterprise RBAC Permission Matrix", () => {
       expect(canAccessDrpOverride("requester")).toBe(false);
       expect(canAccessDrpOverride("finance")).toBe(false);
     });
-
-    it("enforces canSubmitPriorityRequest for admin and executive", () => {
-      expect(canSubmitPriorityRequest("admin")).toBe(true);
-      expect(canSubmitPriorityRequest("executive")).toBe(true);
-      expect(canSubmitPriorityRequest("requester")).toBe(false);
-    });
   });
 
   describe("filterBookingForRole", () => {
@@ -80,7 +73,7 @@ describe("Enterprise RBAC Permission Matrix", () => {
       endTime: "20:00",
       pickupLocation: "TOKIN Factory",
       destination: "หมู่บ้านร่มเย็น ซอย 5",
-      purpose: "Urgent QA testing",
+      purpose: "QA testing",
       numPassengers: 1,
       passengerList: ["Wichai Thong"],
       overtimeEmployees: [
@@ -99,7 +92,6 @@ describe("Enterprise RBAC Permission Matrix", () => {
       meetingPoint: "front_area",
       vehicleTypePref: "van",
       driverRequired: true,
-      urgent: false,
       afterHours: true,
       overtimeTransport: true,
       createdAt: "2026-09-08T09:00:00Z",

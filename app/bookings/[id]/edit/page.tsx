@@ -194,7 +194,7 @@ export default function EditRequest({
       />
       <form onSubmit={submit} className="space-y-6">
         <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-          <div className="border-b border-slate-100 bg-[#f8fafc] px-5 py-4 sm:px-6">
+          <div className="border-b border-slate-100 bg-surface-2 px-5 py-4 sm:px-6">
             <h2 className="text-sm font-semibold text-slate-900 sm:text-base">
               Trip details & schedule
             </h2>
@@ -407,7 +407,7 @@ export default function EditRequest({
         )}
         {booking.requestType === "overtime" && (
           <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-            <div className="border-b border-slate-100 bg-[#f8fafc] px-5 py-4 sm:px-6 flex items-center justify-between">
+            <div className="border-b border-slate-100 bg-surface-2 px-5 py-4 sm:px-6 flex items-center justify-between">
               <div>
                 <h2 className="text-sm font-semibold text-slate-900 sm:text-base">
                   OT Employee roster

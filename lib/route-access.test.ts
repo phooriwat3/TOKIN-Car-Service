@@ -2,6 +2,18 @@ import { describe, expect, it } from "vitest";
 import { canAccessPath, isPublicPath } from "./route-access";
 
 describe("route access model", () => {
+  it("limits the vehicle and provider directories and fleet commands to GA administrators", () => {
+    for (const path of ["/admin/vehicles", "/admin/service-providers", "/api/transport/ga/fleet/vehicles", "/api/transport/ga/fleet/trip-driver"]) {
+      expect(canAccessPath(path, "admin")).toBe(true);
+      for (const role of ["requester", "driver", "approver", "finance", "executive", "auditor"]) expect(canAccessPath(path, role)).toBe(false);
+    }
+  });
+  it("restricts the GA notification center to administrators", () => {
+    expect(canAccessPath("/admin/notifications", "admin")).toBe(true);
+    for (const role of ["requester", "driver", "approver", "finance", "executive", "auditor"]) {
+      expect(canAccessPath("/admin/notifications", role)).toBe(false);
+    }
+  });
   it("keeps public form and signed-link routes public", () => {
     expect(isPublicPath("/request")).toBe(true);
     expect(isPublicPath("/request/confirm")).toBe(true);

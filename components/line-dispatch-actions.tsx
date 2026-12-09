@@ -107,15 +107,15 @@ export function LineDispatchActions({
   };
 
   return (
-    <div className="rounded-xl border border-emerald-300 bg-emerald-50/70 p-4">
+    <div className="rounded-lg border border-line bg-surface-2 p-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-start gap-2">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-600 text-white">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-brand-700">
             <MessageCircle size={16} />
           </span>
           <div>
-            <h4 className="text-sm font-bold text-emerald-950">{resolvedTitle}</h4>
-            <p className="text-xs text-emerald-800">
+            <h4 className="text-sm font-bold text-ink">{resolvedTitle}</h4>
+            <p className="text-xs text-gray-600">
               {isCancellation
                 ? "GA sends this withdrawal to the assigned driver through LINE and records the handoff."
                 : "GA reviews the saved assignment, then sends this message to the driver through LINE."}
@@ -128,7 +128,6 @@ export function LineDispatchActions({
             size="sm"
             disabled={disabled || busy || !message}
             onClick={copyForLine}
-            className="bg-emerald-600 text-white hover:bg-emerald-700"
           >
             {result.toLowerCase().includes("copied") ? <Check size={14} /> : <Copy size={14} />}
             {isCancellation ? "Copy cancellation" : "Copy for LINE"}
@@ -139,7 +138,6 @@ export function LineDispatchActions({
             variant="secondary"
             disabled={disabled || busy || !message}
             onClick={openLine}
-            className="border-emerald-300 text-emerald-900 hover:bg-emerald-100"
           >
             <ExternalLink size={14} /> Open LINE
           </Button>
@@ -149,7 +147,6 @@ export function LineDispatchActions({
             variant={confirmSent ? "primary" : "outline"}
             disabled={disabled || busy || !message}
             onClick={markSent}
-            className={confirmSent ? "bg-amber-600 text-white hover:bg-amber-700" : ""}
           >
             <CheckCircle2 size={14} />
             {confirmSent ? "Confirm sent" : "Mark as sent"}

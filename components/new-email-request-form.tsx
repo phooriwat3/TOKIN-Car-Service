@@ -196,7 +196,6 @@ export default function NewEmailRequestForm() {
         withStaff,
         vehicleTypePref: "any",
         driverRequired: true,
-        urgent: false,
         afterHours: requestType === "overtime",
         overtimeTransport: requestType === "overtime",
         createdAt: new Date().toISOString(),
@@ -249,12 +248,12 @@ export default function NewEmailRequestForm() {
         description={
           requestType === "overtime"
             ? "Submit OT transportation for Tiger OpenSpace verification and GA fleet scheduling."
-            : "Request a company vehicle. The designated approver will receive a secure email approval link."
+            : "Request a company vehicle. The designated approver will receive a secure approval link in Microsoft Teams."
         }
       />
       <form onSubmit={submit} className="space-y-6">
         <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-          <div className="border-b border-slate-100 bg-[#f8fafc] px-5 py-4 sm:px-6 flex items-center justify-between">
+          <div className="border-b border-slate-100 bg-surface-2 px-5 py-4 sm:px-6 flex items-center justify-between">
             <div>
               <h2 className="text-sm font-semibold text-slate-900 sm:text-base">
                 Request information
@@ -493,7 +492,7 @@ export default function NewEmailRequestForm() {
 
         {requestType === "overtime" && (
           <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-            <div className="border-b border-slate-100 bg-[#f8fafc] px-5 py-4 sm:px-6 flex items-center justify-between">
+            <div className="border-b border-slate-100 bg-surface-2 px-5 py-4 sm:px-6 flex items-center justify-between">
               <div>
                 <h2 className="text-sm font-semibold text-slate-900 sm:text-base">
                   OT Employee roster

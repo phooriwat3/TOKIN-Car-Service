@@ -15,8 +15,6 @@ type ApprovalCardInput = {
   purpose: string;
   numPassengers: number;
   reviewUrl: string;
-  urgent?: boolean;
-  urgentReason?: string | null;
 };
 
 type AdaptiveCard = Record<string, unknown>;
@@ -102,28 +100,6 @@ const approvalAdaptiveCard = (input: ApprovalCardInput): AdaptiveCard => {
       ],
     },
   ];
-
-  if (input.urgent) {
-    body.push({
-      type: "Container",
-      style: "attention",
-      spacing: "Medium",
-      items: [
-        {
-          type: "TextBlock",
-          text: "URGENT REQUEST",
-          weight: "Bolder",
-          color: "Attention",
-        },
-        {
-          type: "TextBlock",
-          text: clean(input.urgentReason || "Immediate review requested.", 500),
-          wrap: true,
-          spacing: "Small",
-        },
-      ],
-    });
-  }
 
   body.push(
     {

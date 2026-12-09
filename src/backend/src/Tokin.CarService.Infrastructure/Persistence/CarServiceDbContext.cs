@@ -21,6 +21,8 @@ public sealed class CarServiceDbContext(DbContextOptions<CarServiceDbContext> op
     public DbSet<RequestRevision> RequestRevisions => Set<RequestRevision>();
     public DbSet<BookingYearCounter> BookingYearCounters => Set<BookingYearCounter>();
     public DbSet<TransportAssignment> TransportAssignments => Set<TransportAssignment>();
+    public DbSet<FleetVehicle> FleetVehicles => Set<FleetVehicle>();
+    public DbSet<FleetProvider> FleetProviders => Set<FleetProvider>();
     public DbSet<TransportUnit> TransportUnits => Set<TransportUnit>();
     public DbSet<TransportUnitRider> TransportUnitRiders => Set<TransportUnitRider>();
     public DbSet<DriverDispatchEvent> DriverDispatchEvents => Set<DriverDispatchEvent>();
@@ -29,6 +31,7 @@ public sealed class CarServiceDbContext(DbContextOptions<CarServiceDbContext> op
     public DbSet<PublicRequestAttempt> PublicRequestAttempts => Set<PublicRequestAttempt>();
     public DbSet<WorkflowOutboxMessage> WorkflowOutbox => Set<WorkflowOutboxMessage>();
     public DbSet<WorkflowDelivery> WorkflowDeliveries => Set<WorkflowDelivery>();
+    public DbSet<GaNotificationRead> GaNotificationReads => Set<GaNotificationRead>();
     public DbSet<AuditRecord> AuditRecords => Set<AuditRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

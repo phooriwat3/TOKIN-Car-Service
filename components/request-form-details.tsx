@@ -10,26 +10,26 @@ export function RequestFormDetails({ id }: { id: string }) {
   return (
     <Card className="p-5">
       <h2 className="font-bold">
-        {booking.requestOrigin === "hr_direct"
+        {booking.requestOrigin === "hr_direct" && booking.requestType === "overtime"
           ? "HR-created OT transport information"
           : booking.requestType === "overtime"
           ? "Tiger Space verification information"
-          : "Email approval information"}
+          : "Teams approval information"}
       </h2>
       <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-3">
         <Info
           label="Request type"
           value={
-            booking.requestOrigin === "hr_direct"
+            booking.requestOrigin === "hr_direct" && booking.requestType === "overtime"
               ? "HR-CREATED OT TRANSPORT"
               : booking.requestType === "overtime"
               ? "OVERTIME TRANSPORT"
               : "OFF-SITE BUSINESS TRANSPORT"
           }
         />
-        {booking.requestOrigin === "hr_direct" ? (
+        {booking.requestOrigin === "hr_direct" && <Info label="Created by" value={booking.createdByName || "HR / GA"} />}
+        {booking.requestOrigin === "hr_direct" && booking.requestType === "overtime" ? (
           <>
-            <Info label="Created by" value={booking.createdByName || "HR / GA"} />
             <Info
               label="OT verification route"
               value={booking.otVerificationMode === "manager_exception"

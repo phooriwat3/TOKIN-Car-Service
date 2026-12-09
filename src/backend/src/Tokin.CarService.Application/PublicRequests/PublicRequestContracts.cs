@@ -33,7 +33,6 @@ public sealed record SubmitPublicRequestCommand(
     string? Purpose,
     string? MeetingPoint,
     bool WithStaff,
-    string? ImmediateReason,
     IReadOnlyList<string>? Passengers,
     IReadOnlyList<PublicOvertimeRiderInput>? OvertimeEmployees,
     bool TigerSpaceConfirmed,

@@ -50,8 +50,7 @@ internal sealed class PublicApprovalService(
             request.PickupLocation,
             request.Destination,
             request.Purpose,
-            request.PassengerCount,
-            request.IsUrgent);
+            request.PassengerCount);
     }
 
     public async Task<PublicApprovalActionResult?> DecideAsync(

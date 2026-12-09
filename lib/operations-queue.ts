@@ -20,17 +20,17 @@ export const operationalStageOrder: OperationalStage[] = [
 export const operationalStageLabels: Record<OperationalStage, string> = {
   all: "All requests",
   needs_review: "Needs review",
-  ready_to_plan: "Ready to plan",
+  ready_to_plan: "Awaiting assignment",
   assigned: "Assigned",
   in_progress: "In progress",
-  completed: "Completed",
+  completed: "Closed",
 };
 
 export const operationalStageDescriptions: Record<OperationalStage, string> = {
   all: "Every transport request available to this workspace.",
   needs_review: "Waiting for confirmation, approval, correction, or OT verification.",
-  ready_to_plan: "Approved requests that still need a vehicle and driver.",
-  assigned: "Vehicle and driver details are ready for dispatch.",
+  ready_to_plan: "Approved requests that still need a vehicle.",
+  assigned: "A vehicle has been assigned.",
   in_progress: "Trips currently being carried out.",
   completed: "Completed, rejected, or cancelled requests kept for reference.",
 };
@@ -38,7 +38,19 @@ export const operationalStageDescriptions: Record<OperationalStage, string> = {
 export function isOperationalStage(value: string | null): value is OperationalStage {
   return Boolean(value && operationalStageOrder.includes(value as OperationalStage));
 }
-export function hasTransportAssignment(booking: Booking): boolean {
+type QueueBooking = Pick<Booking, "status"> & Partial<Pick<Booking,
+  "requestType" | "requestOrigin" | "otVerificationStatus" | "otVerificationMode">> & {
+  assignment?: { vehicleId?: string; driverId?: string; manualTransportUnits?: readonly unknown[] };
+};
+
+export function canConfirmTransport(booking: QueueBooking): boolean {
+  if (booking.status !== "approved" && booking.status !== "assigned") return false;
+  return booking.requestType !== "overtime" || booking.otVerificationStatus === "verified" ||
+    (booking.requestOrigin === "hr_direct" && booking.otVerificationMode === "manager_exception" &&
+      booking.otVerificationStatus === "not_required");
+}
+
+export function hasTransportAssignment(booking: QueueBooking): boolean {
   return Boolean(
     booking.assignment?.vehicleId ||
       booking.assignment?.driverId ||
@@ -47,7 +59,7 @@ export function hasTransportAssignment(booking: Booking): boolean {
 }
 
 export function getOperationalStage(
-  booking: Booking,
+  booking: QueueBooking,
 ): Exclude<OperationalStage, "all"> | null {
   if (
     [
@@ -74,7 +86,7 @@ export function getOperationalStage(
 }
 
 export function bookingMatchesOperationalStage(
-  booking: Booking,
+  booking: QueueBooking,
   stage: OperationalStage,
 ): boolean {
   return stage === "all" || getOperationalStage(booking) === stage;
@@ -98,6 +110,6 @@ export function countBookingsByOperationalStage(bookings: Booking[]) {
   return counts;
 }
 
-export function isBookingReadyForAssignment(booking: Booking): boolean {
+export function isBookingReadyForAssignment(booking: QueueBooking): boolean {
   return getOperationalStage(booking) === "ready_to_plan";
 }

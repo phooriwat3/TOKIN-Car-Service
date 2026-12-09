@@ -58,15 +58,15 @@ export function approverPositionLabel(position?: string): string {
 export function getApproverBadgeClass(position?: string): string {
   switch (position) {
     case "AGM.up":
-      return "bg-purple-100 text-purple-800 border-purple-200";
+      return "bg-gray-700 text-white border-gray-700";
     case "Dept.Manager":
-      return "bg-indigo-100 text-indigo-800 border-indigo-200";
+      return "bg-gray-200 text-ink border-gray-300";
     case "Sect.Manager":
-      return "bg-blue-100 text-blue-800 border-blue-200";
+      return "bg-gray-100 text-ink border-gray-200";
     case "Supervisor":
-      return "bg-emerald-100 text-emerald-800 border-emerald-200";
+      return "bg-gray-50 text-ink border-gray-300";
     case "Chief":
-      return "bg-amber-100 text-amber-800 border-amber-200";
+      return "bg-white text-ink border-gray-300";
     default:
       return "bg-slate-100 text-slate-700 border-slate-200";
   }

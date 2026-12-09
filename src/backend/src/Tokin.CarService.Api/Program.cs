@@ -21,7 +21,7 @@ builder.Configuration.AddJsonFile(
 builder.Services
     .AddApplication()
     .AddInfrastructure(builder.Configuration, requireProtectedKeyRing: !builder.Environment.IsDevelopment());
-var deliveryEndpoint = builder.Configuration["WorkflowDelivery:EndpointUrl"];
+var deliveryEndpoint = builder.Configuration["WorkflowDelivery:TeamsEndpointUrl"];
 var deliveryBaseUrl = builder.Configuration["WorkflowDelivery:AppBaseUrl"];
 var deliverySecret = builder.Configuration["WorkflowDelivery:SharedSecret"];
 var gaNotificationEmail = builder.Configuration["WorkflowDelivery:GaNotificationEmail"];
@@ -46,7 +46,7 @@ var deliveryPartiallyConfigured = !string.IsNullOrWhiteSpace(deliveryEndpoint)
     || !string.IsNullOrWhiteSpace(gaNotificationEmail);
 if ((!builder.Environment.IsDevelopment() || deliveryPartiallyConfigured) && !deliveryConfigured)
 {
-    throw new InvalidOperationException("Hosted workflow delivery requires HTTPS endpoint, HTTPS app base URL, a shared secret of at least 32 characters, and a GA notification email.");
+    throw new InvalidOperationException("Hosted workflow delivery requires a Teams HTTPS endpoint, HTTPS app base URL, a shared secret of at least 32 characters, and a GA Teams account.");
 }
 if (deliveryConfigured)
 {
@@ -108,6 +108,7 @@ app.MapPublicApprovalEndpoints();
 app.MapPublicRequestChangeEndpoints();
 app.MapGaAssignmentEndpoints();
 app.MapGaOtAssignmentEndpoints();
+app.MapGaNotifications();
 app.MapPublicReferenceDataEndpoints();
 
 app.Run();

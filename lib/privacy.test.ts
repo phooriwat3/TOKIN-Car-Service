@@ -104,7 +104,6 @@ describe("Thailand PDPA PII Masking Utilities", () => {
       meetingPoint: "front_area",
       vehicleTypePref: "van",
       driverRequired: true,
-      urgent: false,
       afterHours: true,
       overtimeTransport: true,
       createdAt: "2025-01-15T08:00:00Z",

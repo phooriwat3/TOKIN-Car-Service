@@ -209,7 +209,29 @@ internal static class ModelConfiguration
         assignment.HasOne(x => x.TransportRequest).WithOne(x => x.Assignment).HasForeignKey<TransportAssignment>(x => x.TransportRequestId).OnDelete(DeleteBehavior.Cascade);
         assignment.HasOne(x => x.AssignedByAccount).WithMany().HasForeignKey(x => x.AssignedByAccountId).OnDelete(DeleteBehavior.NoAction);
 
+        var provider = modelBuilder.Entity<FleetProvider>();
+        provider.ToTable("FleetProviders", "transport");
+        provider.Property(x => x.CompanyName).HasMaxLength(160);
+        provider.Property(x => x.ContactNumber).HasMaxLength(40);
+        provider.HasIndex(x => x.CompanyName).IsUnique();
+
+        var vehicle = modelBuilder.Entity<FleetVehicle>();
+        vehicle.ToTable("FleetVehicles", "transport", table =>
+        {
+            table.HasCheckConstraint("CK_FleetVehicles_Capacity", "[Capacity] BETWEEN 1 AND 999");
+            table.HasCheckConstraint("CK_FleetVehicles_Type", "[VehicleType] IN ('car', 'van', 'pickup', 'other')");
+            table.HasCheckConstraint("CK_FleetVehicles_Ownership", "[Ownership] IN ('company', 'regular_hire', 'temporary')");
+        });
+        vehicle.Property(x => x.LicensePlate).HasMaxLength(40);
+        vehicle.Property(x => x.NormalizedPlate).HasMaxLength(40);
+        vehicle.HasIndex(x => x.NormalizedPlate).IsUnique();
+        vehicle.Property(x => x.VehicleType).HasMaxLength(80);
+        vehicle.Property(x => x.Ownership).HasMaxLength(20);
+        vehicle.Property(x => x.ContactNumber).HasMaxLength(40);
+        vehicle.HasOne(x => x.Provider).WithMany().HasForeignKey(x => x.ProviderId).OnDelete(DeleteBehavior.Restrict);
+
         var unit = modelBuilder.Entity<TransportUnit>();
+        unit.HasOne<FleetVehicle>().WithMany().HasForeignKey(x => x.VehicleId).OnDelete(DeleteBehavior.Restrict);
         unit.ToTable("TransportUnits", "transport", table =>
             table.HasCheckConstraint("CK_TransportUnits_TripRate", "[TripRateThb] IS NULL OR [TripRateThb] >= 0"));
         unit.HasKey(x => x.Id);
@@ -312,6 +334,13 @@ internal static class ModelConfiguration
         outbox.HasIndex(x => new { x.Status, x.AvailableAtUtc, x.CreatedAtUtc });
         outbox.HasIndex(x => new { x.TransportRequestId, x.CreatedAtUtc });
         outbox.HasOne(x => x.TransportRequest).WithMany().HasForeignKey(x => x.TransportRequestId).OnDelete(DeleteBehavior.NoAction);
+
+        var receipt = modelBuilder.Entity<GaNotificationRead>();
+        receipt.ToTable("GaNotificationReads", "workflow");
+        receipt.HasKey(x => new { x.AdminId, x.OutboxMessageId });
+        receipt.Property(x => x.ReadAtUtc).HasDefaultValueSql(UtcNowSql);
+        receipt.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.AdminId).OnDelete(DeleteBehavior.Cascade);
+        receipt.HasOne<WorkflowOutboxMessage>().WithMany().HasForeignKey(x => x.OutboxMessageId).OnDelete(DeleteBehavior.Cascade);
 
         var delivery = modelBuilder.Entity<WorkflowDelivery>();
         delivery.ToTable("DeliveryAttempts", "workflow", table =>

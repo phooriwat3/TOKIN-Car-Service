@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { validateDeparture } from "../supabase/functions/_shared/request-access.ts";
 import {
   bookingSchema,
   isValidThaiMobilePhone,
@@ -20,10 +21,24 @@ describe("Validation helpers & schemas", () => {
       meetingPoint: "front_area" as const,
       vehicleTypePref: "van" as const,
       driverRequired: true,
-      urgent: false,
       afterHours: false,
       overtimeTransport: false,
     };
+
+    it("applies the normal booking lead time to legacy request payloads", () => {
+      const result = bookingSchema.safeParse({
+        ...validBooking, numPassengers: 1, urgent: true, urgentReason: "Legacy request", usingDate: "2000-01-01",
+      });
+      expect(result.success).toBe(false);
+      if (!result.success) expect(result.error.issues.map(issue => issue.path)).toContainEqual(["usingDate"]);
+    });
+
+    it("accepts upcoming same-day public departures and rejects elapsed pickup times", () => {
+      const now = Date.parse("2026-12-09T10:00:00+07:00");
+      expect(() => validateDeparture("2026-12-09", "10:05", now)).not.toThrow();
+      expect(() => validateDeparture("2026-12-09", "10:00", now)).toThrow("Departure");
+      expect(() => validateDeparture("2026-12-08", "19:00", now)).toThrow("Departure");
+    });
 
     it("preserves required and invalid passenger messages on Zod 4", () => {
       const required = bookingSchema.safeParse(validBooking);

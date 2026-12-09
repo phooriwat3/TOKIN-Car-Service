@@ -11,8 +11,7 @@ public sealed record PublicApprovalAccess(
     string PickupLocation,
     string Destination,
     string Purpose,
-    int PassengerCount,
-    bool IsUrgent);
+    int PassengerCount);
 
 public sealed record PublicApprovalActionCommand(string? Token, string? Action, string? Comments);
 

@@ -1,5 +1,8 @@
 # Phase 5 Teams and driver LINE rollout
 
+This page records the original rollout. For the current Teams-only pilot,
+use the [workflow outbox runbook](WORKFLOW_OUTBOX_OPERATIONS.md).
+
 ## Goal
 
 Extend the validated Phase 4 delivery pattern to employees and GA/Admin without

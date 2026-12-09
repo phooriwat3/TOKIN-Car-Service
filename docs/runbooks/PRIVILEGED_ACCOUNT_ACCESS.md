@@ -41,16 +41,14 @@ commit;
 ```
 
 4. Confirm that exactly one profile was updated. If zero or multiple rows are returned, roll back and investigate.
-5. Ask the user to complete password setup through the recovery flow and test only the routes allowed for the assigned role.
+5. Coordinate password setup through the company's approved support process and test only the routes allowed for the assigned role.
 6. A second operator verifies that an unauthorized route returns **Access denied**.
 
 ## User password recovery
 
-1. The user opens `/admin/recover` and submits their company email.
-2. The application always displays the same response, whether or not the account exists, to prevent account discovery.
-3. The user opens the recovery email. Supabase exchanges the one-time code at `/auth/recovery` and redirects the authenticated recovery session to `/admin/reset-password`.
-4. The user sets a password of at least 12 characters, then signs in again.
-5. If the email does not arrive, check the SMTP provider delivery and suppression logs, the company mail quarantine, and the Supabase Auth audit logs. Do not create a second account as a workaround.
+The `/admin/recover` page directs the user to their TOKIN system administrator
+on Microsoft Teams. The administrator verifies the user's identity and follows
+the recovery procedure below.
 
 ## Administrator-assisted recovery
 
@@ -58,7 +56,7 @@ Use this only after verifying the user's identity through the company's approved
 
 1. Confirm the account's Auth user ID and `public.profiles` row match.
 2. Confirm `is_active = true` and that the role is still authorized.
-3. Trigger a password recovery email from the application or Supabase dashboard. Never ask the user to send a password.
+3. Use the company's approved password reset process for the verified account. Keep passwords out of chat.
 4. Revoke active sessions if compromise is suspected, rotate any affected credentials, and record the incident.
 5. If access should be suspended instead, set `is_active = false` before revoking sessions.
 

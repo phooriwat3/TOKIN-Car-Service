@@ -18,6 +18,13 @@ public static class GaAssignmentEndpoints
                     title: "GA administrator access required");
             }
         });
+        group.MapBookings();
+        group.MapFleet();
+        group.MapGet("/schedule", async (DateOnly start, HttpContext context, IGaAssignmentService service,
+            CancellationToken cancellationToken) => start > DateOnly.MaxValue.AddDays(-6)
+                ? Results.BadRequest()
+                : Results.Ok(await service.ScheduleAsync(Actor(context), start, cancellationToken)))
+            .WithName("ReadGaSchedule").RequireRateLimiting("public-reference-read");
         group.MapGet("/requests", ListAsync).WithName("ListGaRequests")
             .RequireRateLimiting("public-reference-read");
         group.MapGet("/requests/{requestId:guid}", DetailAsync).WithName("ReadGaRequest")

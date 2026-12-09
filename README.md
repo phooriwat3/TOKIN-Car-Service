@@ -12,7 +12,7 @@ The SQL Server and ASP.NET Core migration is being developed separately under `s
 - Weekly schedule, resource management, and Excel/PDF reports
 - Supabase email/password authentication and PostgreSQL Row-Level Security
 - Tiger Space OT transport requests (Tiger Space remains the OT source of truth)
-- Browser-only demo fallback when Supabase environment variables are absent
+- Opt-in browser-only demo for local development
 
 ## Local development
 
@@ -23,12 +23,12 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:3000`. With no Supabase variables, the role switcher and seeded browser data are used. Demo state is stored under `csrs-mvp-data` in local storage.
+Open `http://localhost:3000`. To use the local browser demo, leave the Supabase URL and publishable key empty and set `NEXT_PUBLIC_ENABLE_DEMO_MODE=true` in `.env.local`. Demo mode is available in development and stores its data under `csrs-mvp-data` in local storage.
 
 ## Supabase production setup
 
 1. Create a Supabase project.
-2. Run `supabase/migrations/202607140001_initial.sql` in the Supabase SQL Editor, or apply it through the Supabase CLI.
+2. Apply the complete `supabase/migrations/` chain in order through the Supabase CLI. Verify the chain in an isolated test project before using a production database.
 3. Copy `.env.example` to `.env.local` and set:
 
 ```env
@@ -76,8 +76,11 @@ See [`docs/RISK_REGISTER_AND_DRP.md`](docs/RISK_REGISTER_AND_DRP.md) for Risk Re
 ## Verification
 
 ```bash
-npx tsc --noEmit
-npm run build
+npm run verify
+npx playwright install --no-shell chromium
+npm run test:e2e
 ```
+
+See the [one-week external pilot plan](docs/plans/10-WEEK-ONE-EXTERNAL-PILOT.md) for deployment choices, browser smoke tests against a hosted target, and release acceptance criteria.
 
 Official references: [Supabase Next.js guide](https://supabase.com/docs/guides/getting-started/tutorials/with-nextjs) and [Row-Level Security guide](https://supabase.com/docs/guides/database/postgres/row-level-security).

@@ -1,5 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { approvalEmail, manageEmail } from "../_shared/email-template.ts";
+import { getTeamsDestination, postTeamsNotification } from "../_shared/teams-delivery.ts";
 import { corsHeaders, json } from "../_shared/http.ts";
 import { consumeRateLimit } from "../_shared/rate-limit.ts";
 import { randomToken, sha256Hex, token } from "../_shared/request-access.ts";
@@ -13,19 +13,6 @@ type ConfirmationResult = {
   request_no: string;
   request_type: "outside_company" | "overtime";
   status: string;
-};
-
-type Passenger = { name: string; seq: number };
-type OvertimeEmployee = {
-  employee_id: string;
-  employee_name: string;
-  work_description: string;
-  work_start: string;
-  work_end: string;
-  total_weekly_hours: number;
-  transport_required: boolean;
-  bus_stop: string | null;
-  seq: number;
 };
 
 const appBaseUrl = () =>
@@ -79,12 +66,10 @@ Deno.serve(async (request: Request) => {
       | undefined;
     if (!requestType) throw new Error("Unable to resolve the request type.");
 
-    const requesterFlowUrl = Deno.env.get(
-      "POWER_AUTOMATE_REQUESTER_MANAGE_FLOW_URL",
-    );
-    const approvalFlowUrl = Deno.env.get("POWER_AUTOMATE_APPROVAL_FLOW_URL");
-    if (!requesterFlowUrl || (requestType === "outside_company" && !approvalFlowUrl)) {
-      return json({ error: "Notification service is temporarily unavailable." }, 503);
+    const requesterTeams = getTeamsDestination(Deno.env);
+    const approvalTeams = getTeamsDestination(Deno.env, "approval");
+    if (!requesterTeams || (requestType === "outside_company" && !approvalTeams)) {
+      return json({ error: "Teams notification service is temporarily unavailable." }, 503);
     }
 
     const approvalToken = requestType === "outside_company" ? randomToken() : "";
@@ -116,11 +101,7 @@ Deno.serve(async (request: Request) => {
       .select(`
         id,booking_no,workflow_version,request_type,requester_name,requester_email,
         requester_department,approver_name,approver_email,using_date,
-        start_time,end_time,pickup_location,destination,purpose,num_passengers,meeting_point,
-        with_staff,urgent,urgent_reason,
-        booking_passengers(name,seq),
-        overtime_employees(employee_id,employee_name,work_description,work_start,
-          work_end,total_weekly_hours,transport_required,bus_stop,seq)
+        start_time,end_time,pickup_location,destination,purpose,num_passengers
       `)
       .eq("id", result.booking_id)
       .single();
@@ -144,12 +125,10 @@ Deno.serve(async (request: Request) => {
         endTime: String(booking.end_time).slice(0, 5),
         pickupLocation: booking.pickup_location,
         destination: booking.destination,
-        purpose: booking.purpose,
         reviewUrl: `${appBaseUrl()}/admin/bookings?search=${encodeURIComponent(booking.booking_no)}`,
         recipientName: Deno.env.get("POWER_AUTOMATE_ADMIN_RECIPIENT_NAME")?.trim() ||
           "GA Administrator",
         recipientEmail: adminRecipientEmail,
-        urgent: booking.urgent,
       });
       const { error: adminQueueError } = await db.from("workflow_outbox").upsert({
         booking_id: booking.id,
@@ -181,108 +160,31 @@ Deno.serve(async (request: Request) => {
       });
     }
 
-    const passengers = ((booking.booking_passengers ?? []) as Passenger[])
-      .sort((a, b) => a.seq - b.seq)
-      .map((item) => item.name);
-    const overtimeEmployees = (
-      (booking.overtime_employees ?? []) as OvertimeEmployee[]
-    )
-      .sort((a, b) => a.seq - b.seq)
-      .map((item) => ({
-        employeeId: item.employee_id,
-        employeeName: item.employee_name,
-        workDescription: item.work_description,
-        workStart: String(item.work_start).slice(0, 5),
-        workEnd: String(item.work_end).slice(0, 5),
-        totalWeeklyHours: Number(item.total_weekly_hours),
-        transportRequired: item.transport_required,
-        busStop: item.bus_stop ?? "",
-      }));
-    const emailRequest = {
+    const manageCard = requesterStatusCard({
       requestNo: booking.booking_no,
       requestType: booking.request_type,
-      requesterName: booking.requester_name,
-      requesterDepartment: booking.requester_department,
-      approverName: booking.approver_name ?? "",
       usingDate: booking.using_date,
       startTime: String(booking.start_time).slice(0, 5),
       endTime: String(booking.end_time).slice(0, 5),
       pickupLocation: booking.pickup_location,
       destination: booking.destination,
-      purpose: booking.purpose,
-      meetingPoint: booking.meeting_point,
-      withStaff: booking.with_staff,
-      immediateAction: booking.urgent,
-      immediateReason: booking.urgent_reason,
-      passengers,
-      overtimeEmployees,
-    };
-
-    let requesterManageEmailStatus: "sent" | "failed" | "not_configured" =
-      "not_configured";
-    if (requesterFlowUrl) {
-      const template = manageEmail({
-        ...emailRequest,
-        event: "request.manage_link_created",
-        manageUrl,
-        expiresAt: manageExpiresAt,
-      });
-      const adaptiveCard = requesterStatusCard({
+      status: "confirmed",
+      actionUrl: manageUrl,
+      expiresAt: manageExpiresAt,
+    });
+    let requesterManageEmailStatus: "sent" | "failed" = "failed";
+    try {
+      const response = await postTeamsNotification(requesterTeams, {
+        event: "request.confirmed",
+        audience: "requester",
+        requestId: booking.id,
         requestNo: booking.booking_no,
-        requestType: booking.request_type,
-        usingDate: booking.using_date,
-        startTime: String(booking.start_time).slice(0, 5),
-        endTime: String(booking.end_time).slice(0, 5),
-        pickupLocation: booking.pickup_location,
-        destination: booking.destination,
-        status: "confirmed",
-        actionUrl: manageUrl,
-        expiresAt: manageExpiresAt,
-      });
-      try {
-        const response = await fetch(requesterFlowUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            schemaVersion: 1,
-            event: "request.confirmed",
-            audience: "requester",
-            requestId: booking.id,
-            requestNo: booking.booking_no,
-            requestType: booking.request_type,
-            requester: {
-              name: booking.requester_name,
-              email: booking.requester_email,
-              department: booking.requester_department,
-            },
-            recipient: {
-              name: booking.requester_name,
-              email: booking.requester_email,
-            },
-            approver: {
-              name: booking.approver_name,
-              email: booking.approver_email,
-            },
-            manageUrl,
-            expiresAt: manageExpiresAt,
-            adaptiveCard,
-            teamsNotification: booking.request_type === "overtime"
-              ? {
-                  event: "ot_transport_submitted",
-                  audience: "ga_management",
-                  priority: booking.urgent ? "high" : "normal",
-                  title: "New overtime transport request",
-                  message: `${booking.booking_no} - ${booking.using_date}`,
-                  actionUrl: manageUrl,
-                }
-              : null,
-            ...template,
-          }),
-        });
-        requesterManageEmailStatus = response.ok ? "sent" : "failed";
-      } catch {
-        requesterManageEmailStatus = "failed";
-      }
+        recipient: { email: booking.requester_email },
+        adaptiveCard: manageCard,
+      }, { "X-Idempotency-Key": `request-confirmed:${booking.id}` });
+      requesterManageEmailStatus = response.ok ? "sent" : "failed";
+    } catch {
+      requesterManageEmailStatus = "failed";
     }
 
     let approvalEmailStatus: "queued" | "failed" | "not_configured" =
@@ -290,7 +192,7 @@ Deno.serve(async (request: Request) => {
     if (booking.request_type === "outside_company" && approvalToken && approvalExpiresAt) {
       const approvalUrl = `${appBaseUrl()}/request/approve?token=${encodeURIComponent(approvalToken)}`;
       const actionId = crypto.randomUUID();
-      if (approvalFlowUrl) {
+      if (approvalTeams) {
         const { error: registrationError } = await db.rpc(
           "register_approval_action",
           {
@@ -320,57 +222,20 @@ Deno.serve(async (request: Request) => {
           purpose: booking.purpose,
           numPassengers: Number(booking.num_passengers),
           reviewUrl: approvalUrl,
-          urgent: booking.urgent,
-          urgentReason: booking.urgent_reason,
-        });
-        const template = approvalEmail({
-          ...emailRequest,
-          approvalUrl,
-          expiresAt: approvalExpiresAt,
         });
         try {
-          const response = await fetch(approvalFlowUrl, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              schemaVersion: 1,
-              event: "request.approval_requested",
-              actionId,
-              requestId: booking.id,
-              expectedVersion: booking.workflow_version,
-              expiresAt: approvalExpiresAt,
-              requestNo: booking.booking_no,
-              requestType: booking.request_type,
-              requester: {
-                name: booking.requester_name,
-                email: booking.requester_email,
-                department: booking.requester_department,
-              },
-              approver: {
-                name: booking.approver_name,
-                email: booking.approver_email,
-              },
-              approvalUrl,
-              approvalExpiresAt,
-              callbackUrl: `${supabaseUrl}/functions/v1/approval-callback`,
-              adaptiveCard,
-              teamsNotification: {
-                event: "offsite_approval_requested",
-                audience: "approver",
-                priority: booking.urgent ? "high" : "normal",
-                title: booking.urgent
-                  ? "Immediate transport approval needed"
-                  : "Transport approval needed",
-                message: `${booking.booking_no} - ${booking.using_date}`,
-                actionUrl: approvalUrl,
-                actionId,
-                requestId: booking.id,
-                expectedVersion: booking.workflow_version,
-                expiresAt: approvalExpiresAt,
-              },
-              ...template,
-            }),
-          });
+          const response = await postTeamsNotification(approvalTeams, {
+            event: "request.approval_requested",
+            audience: "approver",
+            actionId,
+            requestId: booking.id,
+            expectedVersion: booking.workflow_version,
+            expiresAt: approvalExpiresAt,
+            requestNo: booking.booking_no,
+            recipient: { email: booking.approver_email },
+            callbackUrl: `${supabaseUrl}/functions/v1/approval-callback`,
+            adaptiveCard,
+          }, { "X-Idempotency-Key": actionId });
           approvalEmailStatus = response.ok ? "queued" : "failed";
         } catch {
           approvalEmailStatus = "failed";

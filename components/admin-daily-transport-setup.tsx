@@ -4,12 +4,37 @@ import Link from "next/link";
 import { useState } from "react";
 import { AlertTriangle, Car, CheckCircle2, ClipboardList, Trash2, UserRound } from "lucide-react";
 import { useApp } from "@/components/app-provider";
-import { Button, Card, Input } from "@/components/ui";
+import { Button, Card, Field, Input } from "@/components/ui";
 import { PageHeader } from "@/components/page-header";
 
 const CONFIRMATION = "DELETE ALL FLEET RESOURCES";
 
 export function AdminDailyTransportSetup() {
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="GA operations"
+        title="Daily transport setup"
+        description="Assign an available vehicle to an approved trip. Add driver details when they are known."
+        action={(
+          <Link href="/admin/bookings?stage=ready_to_plan" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700">
+            <ClipboardList size={16} aria-hidden="true" />
+            Open approved bookings
+          </Link>
+        )}
+      />
+
+      <div className="grid gap-4 md:grid-cols-3">
+        <SetupStep icon={<ClipboardList size={18} />} number="1" title="Open an approved request" body="Use the Bookings queue to find a trip ready for GA assignment." />
+        <SetupStep icon={<Car size={18} />} number="2" title="Select a vehicle" body="Choose a fleet vehicle or add one while assigning the trip." />
+        <SetupStep icon={<UserRound size={18} />} number="3" title="Add the trip driver" body="You can enter the driver’s details now or after assigning the vehicle." />
+      </div>
+
+    </div>
+  );
+}
+
+export function LegacyFleetControls() {
   const { data, deleteAllFleetResources } = useApp();
   const [isConfirming, setIsConfirming] = useState(false);
   const [confirmation, setConfirmation] = useState("");
@@ -35,27 +60,7 @@ export function AdminDailyTransportSetup() {
   };
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        eyebrow="GA operations"
-        title="Daily transport setup"
-        description="Enter the actual vehicle and driver together for each approved transport request. A separate vehicle or driver directory is not required."
-        action={(
-          <Link href="/admin/bookings" className="w-full sm:w-auto">
-            <Button className="w-full bg-amber-400 text-brand-950 hover:bg-amber-300 sm:w-auto">
-              <ClipboardList size={16} />
-              Open approved bookings
-            </Button>
-          </Link>
-        )}
-      />
-
-      <div className="grid gap-4 md:grid-cols-3">
-        <SetupStep icon={<ClipboardList size={18} />} number="1" title="Open an approved request" body="Use the All bookings queue to find a trip ready for GA assignment." />
-        <SetupStep icon={<Car size={18} />} number="2" title="Enter the vehicle" body="Add the license plate, vehicle type, and provider or vehicle description." />
-        <SetupStep icon={<UserRound size={18} />} number="3" title="Enter the driver" body="Enter the assigned driver’s name and phone number in the same transport unit." />
-      </div>
-
+    <>
       {message ? (
         <Card className="flex items-center gap-3 border-green-200 bg-green-50 p-4 text-sm text-green-900">
           <CheckCircle2 size={18} className="shrink-0 text-green-700" />
@@ -88,7 +93,9 @@ export function AdminDailyTransportSetup() {
             <div className="mt-5 border-t border-red-200 pt-5">
               <p className="text-sm font-semibold text-red-950">Type <code className="rounded bg-white px-1.5 py-0.5 text-xs">{CONFIRMATION}</code> to permanently clear the old resource lists.</p>
               <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center">
-                <Input value={confirmation} onChange={(event) => setConfirmation(event.target.value)} placeholder={CONFIRMATION} className="bg-white sm:max-w-sm" autoComplete="off" />
+                <Field label="Demo setup confirmation" className="w-full sm:max-w-sm">
+                  <Input value={confirmation} onChange={(event) => setConfirmation(event.target.value)} placeholder={CONFIRMATION} autoComplete="off" />
+                </Field>
                 <div className="flex gap-2">
                   <Button type="button" variant="secondary" onClick={() => { setIsConfirming(false); setConfirmation(""); setError(null); }}>Cancel</Button>
                   <Button type="button" variant="danger" disabled={confirmation !== CONFIRMATION || isDeleting} onClick={removeLegacyResources}>
@@ -101,7 +108,7 @@ export function AdminDailyTransportSetup() {
           )}
         </Card>
       )}
-    </div>
+    </>
   );
 }
 

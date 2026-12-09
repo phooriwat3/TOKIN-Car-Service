@@ -20,7 +20,6 @@ export interface BookingFilters {
   dateTo?: string;
   requestType?: "overtime" | "outside_company";
   assignmentStatus?: "assigned" | "unassigned";
-  urgent?: boolean;
   otVerification?: boolean;
 }
 
@@ -63,7 +62,6 @@ async function fetchBookings(
   if (filters.requestType) params.set("requestType", filters.requestType);
   if (filters.assignmentStatus)
     params.set("assignmentStatus", filters.assignmentStatus);
-  if (filters.urgent) params.set("urgent", "true");
   if (filters.otVerification) params.set("otVerification", "true");
 
   const res = await fetch(`/api/v1/bookings?${params.toString()}`);

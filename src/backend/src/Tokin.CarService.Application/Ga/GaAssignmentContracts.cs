@@ -12,11 +12,16 @@ public sealed record GaRequestDetail(
     string StartTime, string EndTime, string PickupLocation, string Destination,
     string Purpose, int PassengerCount, string? LicensePlate, string? VehicleType,
     string? DriverName, string? DriverPhone, string? Notes,
-    string? LineMessage, bool LineSent);
+    string? LineMessage, bool LineSent, Guid? VehicleId = null);
 
 public sealed record GaAssignCommand(
     int ExpectedRevision, string? LicensePlate, string? VehicleType,
-    string? DriverName, string? DriverPhone, string? Notes);
+    string? DriverName, string? DriverPhone, string? Notes, Guid? VehicleId = null);
+
+public sealed record GaScheduleUnit(string LicensePlate, string DriverName, Guid? VehicleId = null);
+public sealed record GaScheduleTrip(Guid Id, string BookingNo, DateOnly UsingDate, string StartTime,
+    string EndTime, string RequesterName, string Destination, string Status, bool Overtime,
+    IReadOnlyList<GaScheduleUnit> Units);
 
 public sealed record GaDispatchCommand(string? Action);
 
@@ -35,6 +40,7 @@ public sealed class GaAssignmentConflictException(string message) : Exception(me
 
 public interface IGaAssignmentService
 {
+    Task<IReadOnlyList<GaScheduleTrip>> ScheduleAsync(Guid actorId, DateOnly start, CancellationToken cancellationToken);
     Task<GaRequestPage> ListAsync(Guid actorId, int page, CancellationToken cancellationToken);
     Task<GaRequestDetail?> DetailAsync(Guid actorId, Guid requestId, CancellationToken cancellationToken);
     Task<GaRequestDetail?> AssignAsync(Guid actorId, Guid requestId, GaAssignCommand command, CancellationToken cancellationToken);

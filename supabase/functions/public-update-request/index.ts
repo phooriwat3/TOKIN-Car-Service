@@ -1,9 +1,9 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeaders, json } from '../_shared/http.ts';
 import {
-  bangkokMinutes, date, optionalText, randomToken, requiredText, sha256Hex, time, token,
+  bangkokMinutes, date, optionalText, randomToken, requiredText, sha256Hex, time, token, validateDeparture,
 } from '../_shared/request-access.ts';
-import { approvalEmail } from '../_shared/email-template.ts';
+import { getTeamsDestination, postTeamsNotification, teamsLinkCard } from '../_shared/teams-delivery.ts';
 import { companyEmail } from '../_shared/company-email.ts';
 import { requesterPermissions } from '../_shared/requester-permissions.ts';
 
@@ -102,7 +102,6 @@ Deno.serve(async (request) => {
       throw new Error('Request type is invalid.');
     }
     const submittedAtBangkokMinutes = bangkokMinutes();
-    const isLateOt = payload.requestType === 'overtime' && submittedAtBangkokMinutes >= 15 * 60 + 30;
     if (payload.requestType === 'overtime' &&
         (submittedAtBangkokMinutes < 8 * 60 || submittedAtBangkokMinutes >= 16 * 60)) {
       throw new Error('OT requests can be edited only from 08:00 to 16:00 (Thailand time).');
@@ -137,6 +136,7 @@ Deno.serve(async (request) => {
     }
     const usingDate = date(payload.usingDate);
     const startTime = time(payload.startTime, 'Start time');
+    validateDeparture(usingDate, startTime);
     const endTime = time(payload.endTime, 'End time');
     if (endTime <= startTime) throw new Error('End time must be after start time.');
 
@@ -209,11 +209,13 @@ Deno.serve(async (request) => {
       num_passengers: passengerCount,
       meeting_point: meetingPoint,
       with_staff: Boolean(payload.withStaff),
-      urgent: isLateOt,
-      urgent_reason: isLateOt ? 'Submitted after the 15:30 OT approval batch cutoff.' : null,
       passengers,
       overtime_employees: otRows.map(({ booking_id: _bookingId, ...employee }) => employee),
     };
+    const teams = getTeamsDestination(Deno.env);
+    if (payload.requestType === 'outside_company' && !teams) {
+      return json({ error: 'Teams notification service is temporarily unavailable.' }, 503);
+    }
     const { data: commandData, error: commandError } = await db.rpc('execute_requester_change', {
       p_token_hash: tokenHash,
       p_action: 'update',
@@ -233,41 +235,22 @@ Deno.serve(async (request) => {
     } | null;
     if (!command?.requestId) throw new Error('The request update did not return a result.');
 
-    const manageUrl = `${appBaseUrl()}/request/manage?token=${encodeURIComponent(newRawToken)}`;
-    const approvalFlowUrl = Deno.env.get('POWER_AUTOMATE_APPROVAL_FLOW_URL');
     let approvalEmailStatus: 'queued' | 'sent' | 'failed' | 'not_configured' =
       'not_configured';
-    if (approvalFlowUrl && payload.requestType === 'outside_company') {
-      const approverEmailTemplate = approvalEmail({
-        requestNo: current.booking_no, requestType: payload.requestType, requesterName, requesterDepartment,
-        approverName, usingDate, startTime, endTime, pickupLocation, destination, purpose, meetingPoint,
-        withStaff: Boolean(payload.withStaff), passengers, overtimeEmployees, approvalUrl, expiresAt: approvalExpiresAt,
-      });
+    if (teams && payload.requestType === 'outside_company') {
       try {
-        const response = await fetch(approvalFlowUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            requestId: current.id,
-            requestNo: current.booking_no,
-            revisionNo: nextRevision,
-            requestType: payload.requestType,
-            requester: { name: requesterName, email: current.requester_email, department: requesterDepartment },
-            approver: { name: approverName, email: approverEmail },
-            usingDate,
-            startTime,
-            endTime,
-            pickupLocation,
-            destination,
-            purpose,
-            manageUrl,
-            approvalUrl,
-            approvalExpiresAt,
-            passengers,
-            overtimeEmployees,
-            ...approverEmailTemplate,
-          }),
-        });
+        const response = await postTeamsNotification(teams, {
+          event: 'request.approval_requested',
+          audience: 'approver',
+          requestId: current.id,
+          requestNo: current.booking_no,
+          recipient: { email: approverEmail },
+          adaptiveCard: teamsLinkCard(
+            'Review a resubmitted transport request',
+            `${current.booking_no} · ${usingDate} ${startTime}–${endTime}`,
+            [{ title: 'Review request', url: approvalUrl }],
+          ),
+        }, { 'X-Idempotency-Key': `request-resubmitted:${current.id}:${nextRevision}` });
         approvalEmailStatus = response.ok ? 'sent' : 'failed';
       } catch {
         approvalEmailStatus = 'failed';

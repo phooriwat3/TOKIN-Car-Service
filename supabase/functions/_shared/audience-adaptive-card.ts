@@ -26,7 +26,6 @@ type AdminAlertCardInput = RequestSummary & {
   requesterName: string;
   requesterDepartment: string;
   reviewUrl: string;
-  urgent?: boolean;
   exception?: string | null;
 };
 
@@ -213,11 +212,11 @@ const adminAlertCard = (input: AdminAlertCardInput): AdaptiveCard => card(
       : []),
   ],
   [openUrl("openAdminReview", "Open GA workspace", input.reviewUrl)],
-  Boolean(input.urgent || input.exception),
+  Boolean(input.exception),
 );
 
 const assignmentCard = (input: AssignmentCardInput): AdaptiveCard => card(
-  "Vehicle and driver confirmed",
+  "Vehicle assignment confirmed",
   input.requestNo,
   [
     {
