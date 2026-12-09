@@ -333,8 +333,37 @@ public sealed partial class PublicRequestSqlServerTests
             await GaNotificationSqlChecks.VerifyAsync(verification, first.RequestId,
                 (email, method, path, body) => SendSignedAsync(email, method, path, body));
 
+            // Give the import contract its own host and per-client rate-limit window.
+            using var importFactory = apiFactory.WithWebHostBuilder(_ => { });
+            using var importClient = importFactory.CreateClient();
+            const string importRoute = "/api/v1/ga/fleet/import";
+            Task<HttpResponseMessage> ImportSigned(string email, string body) =>
+                SendSignedAsync(email, HttpMethod.Post, importRoute, body, sendClient: importClient);
+            const string importRow = """{"licensePlate":"PILOT-100","capacity":4,"vehicleType":"car"}""";
+            var importBody = """{"vehicles":[""" + importRow + "]}";
+            using var unsignedImport = await importClient.PostAsync(importRoute, new StringContent(importBody, Encoding.UTF8, "application/json"));
+            Assert.Equal(HttpStatusCode.Unauthorized, unsignedImport.StatusCode);
+            using var forbiddenImport = await ImportSigned("approver@yageo.com", importBody);
+            Assert.Equal(HttpStatusCode.Forbidden, forbiddenImport.StatusCode);
+            using var foreignId = await ImportSigned("ga.admin@yageo.com",
+                importBody.Replace("{\"licensePlate", "{\"id\":\"00000000-0000-0000-0000-000000000123\",\"licensePlate", StringComparison.Ordinal));
+            Assert.Equal(HttpStatusCode.BadRequest, foreignId.StatusCode);
+            using var archivedImport = await ImportSigned("ga.admin@yageo.com",
+                """{"vehicles":[{"licensePlate":"PILOT-100","capacity":4,"vehicleType":"car","active":false}]}""");
+            Assert.Equal(HttpStatusCode.BadRequest, archivedImport.StatusCode);
+            using var quotedCapacity = await ImportSigned("ga.admin@yageo.com",
+                """{"vehicles":[{"licensePlate":"PILOT-100","capacity":"4","vehicleType":"car"}]}""");
+            Assert.Equal(HttpStatusCode.BadRequest, quotedCapacity.StatusCode);
+            using var imported = await ImportSigned("ga.admin@yageo.com", importBody);
+            Assert.Equal(HttpStatusCode.OK, imported.StatusCode);
+            Assert.Equal(new GaFleetImportResult(1), await imported.Content.ReadFromJsonAsync<GaFleetImportResult>());
+            var pilotVehicle = await verification.FleetVehicles.AsNoTracking().SingleAsync(x => x.NormalizedPlate == "PILOT100");
+            Assert.True(pilotVehicle.Active);
+            Assert.Equal("company", pilotVehicle.Ownership);
+            Assert.Null(pilotVehicle.ProviderId);
+
             async Task<HttpResponseMessage> SendSignedAsync(
-                string email, HttpMethod method, string path, string? body, string? signedBody = null, int ageSeconds = 0)
+                string email, HttpMethod method, string path, string? body, string? signedBody = null, int ageSeconds = 0, HttpClient? sendClient = null)
             {
                 var timestamp = DateTimeOffset.UtcNow.AddSeconds(-ageSeconds).ToUnixTimeSeconds().ToString(
                     System.Globalization.CultureInfo.InvariantCulture);
@@ -347,7 +376,7 @@ public sealed partial class PublicRequestSqlServerTests
                 message.Headers.Add("x-ga-timestamp", timestamp);
                 message.Headers.Add("x-ga-signature", signature);
                 if (body is not null) message.Content = new StringContent(body, Encoding.UTF8, "application/json");
-                return await client.SendAsync(message);
+                return await (sendClient ?? client).SendAsync(message);
             }
         }
 
@@ -553,6 +582,7 @@ public sealed partial class PublicRequestSqlServerTests
         clock.Advance(TimeSpan.FromHours(73));
         Assert.Null(await approvalService.ReadAsync(finalApproval.Groups[1].Value, CancellationToken.None));
 
+        await GaFleetImportSqlChecks.VerifyAsync(fleet, verification, gaId);
         await VerifyAssistedBookingsAsync(scope.ServiceProvider, verification, processor, notificationSender, gaId, approverId);
         await GaFleetSqlChecks.VerifyHistoryAsync(fleet, gaService, otAssignmentService, verification, vehicle,
             gaId, first.RequestId, ot.RequestId, rejectedOt.RequestId);

@@ -52,6 +52,7 @@ type Ctx = {
   resubmitBooking: (booking: Booking) => Promise<void>;
   saveDemoPlan: (date: string, version: number, runs: PlanningRun[]) => PlanningDay;
   saveVehicle: (vehicle: Vehicle) => Promise<void>;
+  importDemoVehicles: (vehicles: Vehicle[]) => void;
   saveDemoServiceProvider: (provider: ServiceProvider) => void;
   verifyDemoRoute: (route: VerifiedRoute & {active: boolean}) => void;
   executeDemoOrder: (cmd: OrderCommand) => TransportOrder;
@@ -380,6 +381,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const next = applyDemoPlan(data, date, version, runs);
         setData(next);
         return demoPlanningDay(next, date);
+      },
+      importDemoVehicles: (vehicles) => {
+        if (supabase || role !== "admin") throw new Error("Demo administrator required.");
+        setData(current => ({ ...current, vehicles: [...current.vehicles, ...vehicles] }));
       },
       saveDemoServiceProvider: (provider) => {
         if (supabase || role !== "admin") throw new Error("Demo administrator required.");

@@ -86,6 +86,32 @@ public sealed partial class PublicRequestSqlServerTests
         var rosterDay = await planning.ListAsync(actor, command.UsingDate, ct);
         Assert.Contains(rosterDay.Passengers, x => x.BookingId == exception.Id && x.Name == rider.EmployeeName &&
             x.Destination == "Bang Na stop");
+        Assert.DoesNotContain(rosterDay.Passengers, x => x.BookingId == result.Id);
+        var decision = await approval.DecideAsync(new(token, "approve", "Site visit approved"), ct);
+        Assert.Equal("Approved", decision?.Status);
+        Assert.Null(await approval.DecideAsync(new(token, "approve", "Replay"), ct));
+        Assert.True(await processor.ProcessOneAsync(ct));
+        Assert.True(await processor.ProcessOneAsync(ct));
+        var approvedDay = await planning.ListAsync(actor, command.UsingDate, ct);
+        var passengers = approvedDay.Passengers.Where(x => x.BookingId == result.Id).ToArray();
+        Assert.Equal(2, passengers.Length);
+        var vehicleId = await db.FleetVehicles.Where(x => x.NormalizedPlate == "PILOT100").Select(x => x.Id).SingleAsync(ct);
+        var run = new GaPlanningRun(Guid.NewGuid(), vehicleId, command.StartTime!, command.EndTime!, command.PickupLocation!,
+            command.Destination!, "", "", passengers.Select(x => x.Key).ToArray());
+        var saved = await planning.SaveAsync(actor, new(command.UsingDate, approvedDay.Version, [.. approvedDay.Runs, run]), ct);
+        var preview = new GaOrderCommand("preview", "employee", saved.ServiceDate, saved.Version, [run.Id],
+            passengers.Single(x => x.Name == employee.FullName).Key);
+        var notice = await planning.OrderAsync(actor, preview, ct);
+        var confirm = preview with { Action = "confirm", Confirmed = true, ExpectedBody = notice.Body, ExpectedRecipient = notice.Recipient };
+        var queued = await planning.OrderAsync(actor, confirm, ct);
+        Assert.Equal("queued", queued.Status);
+        Assert.Equal(queued.Id, (await planning.OrderAsync(actor, confirm, ct)).Id);
+        Assert.True(await processor.ProcessOneAsync(ct));
+        Assert.Equal("transport.order.employee", sender.Sent[^1].Event);
+        Assert.Equal("approver@yageo.com", sender.Sent[^1].RecipientEmail);
+        Assert.Equal(notice.Body, sender.Sent[^1].Message);
+        Assert.Equal("accepted", (await planning.OrdersAsync(actor, saved.ServiceDate, ct)).Single(x => x.Id == queued.Id).Status);
+        Assert.Equal(1, await db.WorkflowOutbox.CountAsync(x => x.TransportRequestId == result.Id && x.EventType == "transport.order.employee", ct));
         Assert.Contains((await bookings.ListAsync(actor, 1, ct)).Items, x => x.Id == result.Id);
     }
 }

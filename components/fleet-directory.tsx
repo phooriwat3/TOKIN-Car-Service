@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { VehicleImportDialog } from "./vehicle-import-dialog";
 import { PageHeader } from "./page-header";
 import { Field, Input, Select, Button } from "./ui";
 import { ProviderEditor, VehicleEditor } from "./fleet-editor";
@@ -10,6 +11,8 @@ import type { ServiceProvider } from "@/lib/types";
 export function FleetDirectory({ sqlServer, mode }: { sqlServer: boolean; mode: "vehicles" | "providers" }) {
   const fleet = useFleet(sqlServer);
   const vehicles = mode === "vehicles";
+  const [importing, setImporting] = useState(false);
+  const [imported, setImported] = useState(0);
   const [search, setSearch] = useState("");
   const [active, setActive] = useState(true);
   const [editing, setEditing] = useState<string | null>(null);
@@ -47,7 +50,8 @@ export function FleetDirectory({ sqlServer, mode }: { sqlServer: boolean; mode: 
   return <div className="min-w-0 space-y-4">
     <PageHeader title={vehicles ? "Vehicles" : "Service Providers"}
       description={vehicles ? "Archive vehicles when they leave service. Their trip history stays available." : "Manage transport company contacts and their vehicles."}
-      action={<Button type="button" size="lg" onClick={() => { setError(""); setEditing("new"); }}>{vehicles ? "Add vehicle" : "Add service provider"}</Button>} />
+      action={<>{vehicles && <Button variant="secondary" disabled={fleet.loading || !!fleet.error} onClick={() => { setImported(0); setImporting(true); }}>Import Excel</Button>}<Button type="button" size="lg" onClick={() => { setError(""); setEditing("new"); }}>{vehicles ? "Add vehicle" : "Add service provider"}</Button></>} />
+    {vehicles && imported > 0 && <p role="status" className="rounded-md bg-green-50 p-3 text-sm text-green-800">{imported} vehicle{imported === 1 ? "" : "s"} imported.</p>}
     <div className="grid gap-3 sm:grid-cols-[minmax(15rem,26rem)_10rem]">
       <Field label={vehicles ? "Search vehicles" : "Search providers"}><Input type="search" value={search} onChange={event => setSearch(event.target.value)} /></Field>
       <Field label="Status"><Select value={active ? "active" : "archived"} onChange={e => setActive(e.target.value === "active")}>
@@ -79,6 +83,8 @@ export function FleetDirectory({ sqlServer, mode }: { sqlServer: boolean; mode: 
       {!(vehicles ? vehicleRows : providerRows).length && !pastRows.length && !fleet.error && <li className="p-4 text-sm text-slate-600">
         {fleet.loading ? "Loading…" : vehicles ? "No vehicles found." : "No service providers found."}</li>}
     </ul>
+    {importing && vehicles && <VehicleImportDialog vehicles={fleet.vehicles} providers={fleet.providers} importVehicles={fleet.importVehicles}
+      onClose={() => setImporting(false)} onImported={count => { setImported(count); setSearch(""); setActive(true); setImporting(false); }}/>}
     {editing && (vehicles
       ? <VehicleEditor sqlServer={sqlServer} previous={previous} vehicle={fleet.vehicles.find(v => v.id === editing)} onClose={close} onSaved={saved} />
       : <ProviderEditor sqlServer={sqlServer} provider={fleet.providers.find(p => p.id === editing)} onClose={close} onSaved={saved} />)}

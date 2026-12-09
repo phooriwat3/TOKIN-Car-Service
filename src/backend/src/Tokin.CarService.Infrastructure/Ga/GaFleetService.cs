@@ -59,23 +59,48 @@ internal sealed class GaFleetService(IDbContextFactory<CarServiceDbContext> fact
             if (value.ProviderId is Guid providerId && row.ProviderId != providerId &&
                 !await db.FleetProviders.AnyAsync(x => x.Id == providerId && x.Active, ct))
                 throw Error("providerId", "Select an active provider.");
-            row.LicensePlate = Field(value.LicensePlate, "licensePlate", 40);
-            row.NormalizedPlate = NormalizePlate(row.LicensePlate);
-            if (row.NormalizedPlate.Length == 0) throw Error("licensePlate", "Enter a plate number.");
-            row.VehicleType = value.VehicleType is "van" or "car" or "pickup" or "other" ? value.VehicleType
-                : throw Error("vehicleType", "Select a vehicle type.");
             if (value.Id != null) await GaPlanningService.GuardFleetChangeAsync(db, row, value.Capacity, value.Active,
                 DateOnly.FromDateTime(clock.GetUtcNow().ToOffset(TimeSpan.FromHours(7)).DateTime), ct);
-            row.Capacity = value.Capacity is >= 1 and <= 999 ? value.Capacity : throw Error("capacity", "Enter a capacity from 1 to 999.");
-            row.Ownership = value.Ownership is "company" or "regular_hire" or "temporary" ? value.Ownership
-                : throw Error("ownership", "Select an ownership class.");
-            row.ProviderId = value.ProviderId;
-            row.ContactNumber = Optional(value.ContactNumber, "contactNumber", 40);
-            row.Active = value.Active;
-            row.UpdatedAtUtc = clock.GetUtcNow();
+            ApplyVehicle(row, value, clock.GetUtcNow());
             return new GaFleetVehicle(row.Id, row.LicensePlate, row.VehicleType, row.Capacity, row.Ownership,
                 row.ProviderId, row.ContactNumber, row.Active);
         }, ct);
+
+    public Task<GaFleetImportResult> ImportAsync(Guid actor, GaFleetImport input, CancellationToken ct) =>
+        WriteAsync(actor, async db =>
+        {
+            if (input.Vehicles is not { Count: >= 1 and <= 100 } || input.Vehicles.Any(x => x == null))
+                throw Error("vehicles", "Import between 1 and 100 vehicles.");
+            if (input.Vehicles.Any(x => !x.Active)) throw Error("active", "Only active vehicles may be imported.");
+            var providers = input.Vehicles.Where(x => x.ProviderId.HasValue).Select(x => x.ProviderId!.Value).Distinct().ToArray();
+            if (providers.Length > 0 && await db.FleetProviders.CountAsync(x => providers.Contains(x.Id) && x.Active, ct) != providers.Length)
+                throw Error("providerId", "Select an active provider.");
+            var now = clock.GetUtcNow();
+            foreach (var item in input.Vehicles)
+            {
+                var row = new FleetVehicle { Id = Guid.CreateVersion7(), CreatedAtUtc = now };
+                ApplyVehicle(row, new(null, item.LicensePlate, item.VehicleType, item.Capacity, item.Ownership,
+                    item.ProviderId, item.ContactNumber, item.Active), now);
+                db.FleetVehicles.Add(row);
+            }
+            return new GaFleetImportResult(input.Vehicles.Count);
+        }, ct);
+
+    private static void ApplyVehicle(FleetVehicle row, GaFleetVehicle value, DateTimeOffset now)
+    {
+        row.LicensePlate = Field(value.LicensePlate, "licensePlate", 40);
+        row.NormalizedPlate = NormalizePlate(row.LicensePlate);
+        if (row.NormalizedPlate.Length == 0) throw Error("licensePlate", "Enter a plate number.");
+        row.VehicleType = value.VehicleType is "van" or "car" or "pickup" or "other" ? value.VehicleType
+            : throw Error("vehicleType", "Select a vehicle type.");
+        row.Capacity = value.Capacity is >= 1 and <= 999 ? value.Capacity : throw Error("capacity", "Enter a capacity from 1 to 999.");
+        row.Ownership = value.Ownership is "company" or "regular_hire" or "temporary" ? value.Ownership
+            : throw Error("ownership", "Select an ownership class.");
+        row.ProviderId = value.ProviderId;
+        row.ContactNumber = Optional(value.ContactNumber, "contactNumber", 40);
+        row.Active = value.Active;
+        row.UpdatedAtUtc = now;
+    }
 
     public Task<GaTripDriver> SaveDriverAsync(Guid actor, GaTripDriver value, CancellationToken ct) =>
         WriteAsync(actor, async db =>

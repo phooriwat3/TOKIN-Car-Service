@@ -37,8 +37,7 @@ async function rpc<T>(name: string, args?: Record<string, unknown>): Promise<T> 
   return data as T;
 }
 
-export const ownershipLabels = { company: "Company-owned", regular_hire: "Regularly hired", temporary: "Temporary" };
-export const vehicleTypes = { van: "Van", car: "Car", pickup: "Pickup", other: "Other" };
+export { ownershipLabels, vehicleTypes } from "./fleet-labels";
 export { plateKey } from "./demo-trip-assignment";
 
 export function useFleet(sqlServer: boolean) {
@@ -91,6 +90,31 @@ export function useFleet(sqlServer: boolean) {
     return saved;
   }
 
+  async function importVehicles(rows: VehicleInput[]): Promise<void> {
+    if (app.role !== "admin") throw new Error("Administrator access required.");
+    if (!rows.length || rows.length > 100) throw new Error("Import between 1 and 100 vehicles.");
+    if (new TextEncoder().encode(JSON.stringify({ vehicles: rows })).length > 65536)
+      throw new Error("This batch is too large. Import fewer rows at a time.");
+    const plates = new Set(vehicles.map(vehicle => plateKey(vehicle.licensePlate)));
+    for (const row of rows) {
+      const key = plateKey(row.licensePlate);
+      if (plates.has(key)) throw new Error(`License plate ${row.licensePlate} already exists.`);
+      plates.add(key);
+      if (!key || row.id !== undefined || !row.active || !Number.isInteger(row.capacity) || row.capacity < 1 || row.capacity > 999)
+        throw new Error("Each row must describe a new active vehicle with a valid seating capacity.");
+      if (row.providerId && !providers.some(p => p.active && p.id === row.providerId))
+        throw new Error("Select an active service provider.");
+    }
+    if (demo) {
+      app.importDemoVehicles(rows.map(row => ({ ...row, id: crypto.randomUUID(), type: row.vehicleType, brand: "", model: "", color: "" })));
+      return;
+    }
+    if (sqlServer) await sqlFleet("/import", { vehicles: rows });
+    else await rpc("ga_import_fleet_vehicles", { p_vehicles: rows });
+    await cache.invalidateQueries({ queryKey });
+    if (!sqlServer) await Promise.allSettled([app.refresh()]);
+  }
+
   async function saveProvider(input: ProviderInput): Promise<ServiceProvider> {
     if (app.role !== "admin") throw new Error("Administrator access required.");
     const provider = { ...input, companyName: input.companyName.trim(), contactNumber: input.contactNumber?.trim() || null };
@@ -107,6 +131,6 @@ export function useFleet(sqlServer: boolean) {
     app.saveDemoServiceProvider(saved);
     return saved;
   }
-  return { vehicles, providers, previousVehicles, saveVehicle, saveProvider, loading: !demo && query.isLoading,
+  return { vehicles, providers, previousVehicles, saveVehicle, saveProvider, importVehicles, loading: !demo && query.isLoading,
     error: demo ? null : query.error, retry: query.refetch };
 }
