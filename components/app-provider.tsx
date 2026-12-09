@@ -3,6 +3,8 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { assertDemoTripAvailable, prepareDemoTrip, snapshotLegacyTrips } from "@/lib/demo-trip-assignment";
 import { canConfirmTransport } from "@/lib/operations-queue";
+import { applyDemoPlan, demoPlanningDay } from "@/lib/demo-planning";
+import type { PlanningDay, PlanningRun } from "@/lib/transport-planning";
 import { seedData, demoUsers } from "@/lib/mock-data";
 import type {
   AppData,
@@ -45,6 +47,7 @@ type Ctx = {
   addBooking: (booking: Booking) => Promise<Booking>;
   refresh: () => Promise<void>;
   resubmitBooking: (booking: Booking) => Promise<void>;
+  saveDemoPlan: (date: string, version: number, runs: PlanningRun[]) => PlanningDay;
   saveVehicle: (vehicle: Vehicle) => Promise<void>;
   saveDemoServiceProvider: (provider: ServiceProvider) => void;
   saveDriver: (driver: Driver) => Promise<void>;
@@ -352,6 +355,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       refresh,
       resubmitBooking,
       saveVehicle,
+      saveDemoPlan: (date, version, runs) => {
+        if (supabase || role !== "admin") throw new Error("Demo administrator required.");
+        const next = applyDemoPlan(data, date, version, runs);
+        setData(next);
+        return demoPlanningDay(next, date);
+      },
       saveDemoServiceProvider: (provider) => {
         if (supabase || role !== "admin") throw new Error("Demo administrator required.");
         setData(current => ({ ...current, serviceProviders: [

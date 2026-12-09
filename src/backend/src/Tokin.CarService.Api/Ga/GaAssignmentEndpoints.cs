@@ -20,6 +20,7 @@ public static class GaAssignmentEndpoints
         });
         group.MapBookings();
         group.MapFleet();
+        group.MapPlanning();
         group.MapGet("/schedule", async (DateOnly start, HttpContext context, IGaAssignmentService service,
             CancellationToken cancellationToken) => start > DateOnly.MaxValue.AddDays(-6)
                 ? Results.BadRequest()

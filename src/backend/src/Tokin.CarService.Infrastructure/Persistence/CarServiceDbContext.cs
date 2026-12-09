@@ -10,6 +10,7 @@ namespace Tokin.CarService.Infrastructure.Persistence;
 public sealed class CarServiceDbContext(DbContextOptions<CarServiceDbContext> options)
     : DbContext(options)
 {
+    public DbSet<PlanningDay> PlanningDays => Set<PlanningDay>();
     public DbSet<Department> Departments => Set<Department>();
     public DbSet<UserAccount> UserAccounts => Set<UserAccount>();
     public DbSet<DepartmentApprover> DepartmentApprovers => Set<DepartmentApprover>();
@@ -40,6 +41,12 @@ public sealed class CarServiceDbContext(DbContextOptions<CarServiceDbContext> op
 
         ModelConfiguration.ConfigureReferenceData(modelBuilder);
         ModelConfiguration.ConfigureRequests(modelBuilder);
+        modelBuilder.Entity<PlanningDay>(day =>
+        {
+            day.ToTable("PlanningDays", "transport", t => t.HasCheckConstraint("CK_PlanningDays_RunsJson", "ISJSON([RunsJson]) = 1"));
+            day.HasKey(x => x.ServiceDate);
+            day.Property(x => x.Version).IsConcurrencyToken();
+        });
         ModelConfiguration.ConfigureAssignments(modelBuilder);
         ModelConfiguration.ConfigureSecurity(modelBuilder);
         ModelConfiguration.ConfigureWorkflowAndAudit(modelBuilder);

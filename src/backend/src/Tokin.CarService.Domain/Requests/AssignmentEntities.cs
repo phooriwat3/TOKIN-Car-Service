@@ -19,6 +19,7 @@ public sealed class TransportUnit : AuditableEntity
 {
     public Guid TransportAssignmentId { get; set; }
     public TransportAssignment TransportAssignment { get; set; } = null!;
+    public Guid? PlanningRunId { get; set; }
     public Guid? VehicleId { get; set; }
     public string UnitCode { get; set; } = string.Empty;
     public string LicensePlate { get; set; } = string.Empty;

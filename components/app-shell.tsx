@@ -36,6 +36,7 @@ const links: Record<Role, { href: string; label: string; icon: LucideIcon }[]> =
   approver: [],
   admin: [
     { href: '/admin/bookings', label: 'Bookings', icon: ClipboardList },
+    { href: '/admin/planning', label: 'Transport Planning', icon: ClipboardList },
     { href: '/admin/calendar', label: 'Schedule', icon: CalendarDays },
     { href: '/admin/vehicles', label: 'Vehicles', icon: CarFront },
     { href: '/admin/service-providers', label: 'Service Providers', icon: Building2 },

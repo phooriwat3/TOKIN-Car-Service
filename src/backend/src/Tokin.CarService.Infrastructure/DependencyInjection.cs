@@ -49,6 +49,7 @@ public static class DependencyInjection
         services.AddScoped<IPublicRequestConfirmationService, PublicRequestConfirmationService>();
         services.AddScoped<IPublicApprovalService, PublicApprovalService>();
         services.AddScoped<IPublicRequestChangeService, PublicRequestChangeService>();
+        services.AddScoped<IGaPlanningService, GaPlanningService>();
         services.AddScoped<IGaFleetService, GaFleetService>();
         services.AddScoped<IGaBookingService, GaBookingService>();
         services.AddScoped<IGaAssignmentService, GaAssignmentService>();

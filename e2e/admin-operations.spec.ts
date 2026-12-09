@@ -28,7 +28,7 @@ test("keeps GA work in Bookings and Schedule and isolates advanced tools", async
   await page.getByRole("button", { name: "Continue as administrator" }).click();
   await expect(page).toHaveURL(/\/admin\/bookings$/);
   const navigation = page.getByRole("navigation", { name: "Workspace navigation" });
-  await expect(navigation.getByRole("link")).toHaveText(["Bookings", "Schedule", "Vehicles", "Service Providers", /^Notifications/]);
+  await expect(navigation.getByRole("link")).toHaveText(["Bookings", "Transport Planning", "Schedule", "Vehicles", "Service Providers", /^Notifications/]);
   await expect(page).toHaveURL(/\/admin\/bookings$/);
   await expect(page.getByRole("heading", { name: "Bookings", exact: true })).toBeVisible();
   await expect(page.getByText(/urgent requests|priority requests/i)).toHaveCount(0);

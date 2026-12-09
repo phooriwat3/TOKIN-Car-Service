@@ -123,3 +123,15 @@ GA can search, edit, archive and restore records. Archived plates remain reserve
 - The production-mode Next.js build and TypeScript checks passed locally. No deployment or production data changes were performed.
 
 Browser captures and browser workflow tests use local demo records. The database suites run independently against disposable PostgreSQL and SQL Server LocalDB. Hosted sign-in, remote ingress and live Teams delivery still require an approved test environment. The historical record for a pre-migration master-only assignment captures the vehicle details available at migration time; earlier edits cannot be reconstructed from a missing snapshot. Excel import, new passenger grouping, the planning workspace and recommendations remain deferred.
+
+## Phase 4 handoff
+
+Transport Planning opens from the GA navigation. Select a service date to see eligible passengers grouped by destination and departure window. Select passengers to start a run, or drag passengers between runs. Adding a vehicle uses the fleet editor. Saving applies the entire day's changes together and checks the version opened by the administrator.
+
+A partial allocation reserves seats while the request remains approved. Completing all eligible riders projects the units into the booking's existing assignment. The administrator can edit the shared run in Transport Planning. Both database adapters validate passenger availability, vehicle capacity, and overlapping vehicle and driver assignments. Service times use the existing same-day booking window.
+
+Browser coverage includes desktop pooling and splitting, mobile multi-select, inline vehicle creation, optional drivers, overcapacity feedback and persistence after reload. Database coverage exercises the authoritative save independently of the browser demo.
+
+The phase passed 132 frontend unit tests, the production build, all 24 .NET tests with LocalDB integration, all six GA PostgreSQL scripts, 90 pgTAP assertions and three Deno tests. All 27 Chromium scenarios passed across the full run and the focused desktop/mobile rerun. The initial desktop drag target fell below the viewport.
+
+[Desktop planning](../test-results/ga-platform-phase-4/planning-desktop.png) and [mobile planning](../test-results/ga-platform-phase-4/planning-mobile.png).

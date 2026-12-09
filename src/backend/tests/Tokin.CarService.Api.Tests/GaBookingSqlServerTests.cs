@@ -79,6 +79,13 @@ public sealed partial class PublicRequestSqlServerTests
         Assert.Equal("request.ot_assignment.ready.ga", sender.Sent[^1].Event);
         var assignable = await assignments.DetailAsync(actor, exception.Id, ct);
         Assert.Equal(2, assignable!.Riders.Count);
+        var rider = assignable.Riders[0];
+        await db.OvertimeRiders.Where(x => x.Id == rider.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.BusStop, "Bang Na stop"), ct);
+        var planning = services.GetRequiredService<IGaPlanningService>();
+        var rosterDay = await planning.ListAsync(actor, command.UsingDate, ct);
+        Assert.Contains(rosterDay.Passengers, x => x.BookingId == exception.Id && x.Name == rider.EmployeeName &&
+            x.Destination == "Bang Na stop");
         Assert.Contains((await bookings.ListAsync(actor, 1, ct)).Items, x => x.Id == result.Id);
     }
 }

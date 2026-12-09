@@ -225,6 +225,7 @@ export interface AppNotification {
 }
 
 export interface AppData {
+  planningDays?: Record<string, Pick<import("./transport-planning").PlanningDay, "version" | "runs">>;
   serviceProviders?: ServiceProvider[];
   bookings: Booking[];
   vehicles: Vehicle[];

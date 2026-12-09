@@ -297,6 +297,18 @@ public sealed partial class PublicRequestSqlServerTests
                 "/api/v1/ga/bookings", "{}");
             Assert.Equal(HttpStatusCode.Forbidden, specialistBooking.StatusCode);
 
+            const string planningRoute = "/api/v1/ga/planning";
+            using var planningList = await SendSignedAsync("ga.admin@yageo.com", HttpMethod.Get,
+                planningRoute + "?date=2031-06-01", null);
+            Assert.Equal(HttpStatusCode.OK, planningList.StatusCode);
+            const string savePlan = """{"serviceDate":"2031-06-01","version":0,"runs":[]}""";
+            using var planningDenied = await SendSignedAsync("approver@yageo.com", HttpMethod.Post, planningRoute, savePlan);
+            Assert.Equal(HttpStatusCode.Forbidden, planningDenied.StatusCode);
+            using var planningSaved = await SendSignedAsync("ga.admin@yageo.com", HttpMethod.Post, planningRoute, savePlan);
+            Assert.Equal(HttpStatusCode.OK, planningSaved.StatusCode);
+            using var planningStale = await SendSignedAsync("ga.admin@yageo.com", HttpMethod.Post, planningRoute, savePlan);
+            Assert.Equal(HttpStatusCode.Conflict, planningStale.StatusCode);
+
             using var fleetList = await SendSignedAsync("ga.admin@yageo.com", HttpMethod.Get, "/api/v1/ga/fleet", null);
             Assert.Equal(HttpStatusCode.OK, fleetList.StatusCode);
             Assert.Contains("AB-1234", await fleetList.Content.ReadAsStringAsync());
@@ -533,6 +545,8 @@ public sealed partial class PublicRequestSqlServerTests
         await VerifyAssistedBookingsAsync(scope.ServiceProvider, verification, processor, notificationSender, gaId, approverId);
         await GaFleetSqlChecks.VerifyHistoryAsync(fleet, gaService, otAssignmentService, verification, vehicle,
             gaId, first.RequestId, ot.RequestId, rejectedOt.RequestId);
+
+        await GaPlanningSqlChecks.VerifyAsync(scope.ServiceProvider, verification, gaId, first.RequestId);
 
         async Task<WorkflowNotification[]> DecideAndVerifyAsync(
             WorkflowNotification notification,

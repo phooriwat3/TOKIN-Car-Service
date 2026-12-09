@@ -64,6 +64,8 @@ internal sealed class GaFleetService(IDbContextFactory<CarServiceDbContext> fact
             if (row.NormalizedPlate.Length == 0) throw Error("licensePlate", "Enter a plate number.");
             row.VehicleType = value.VehicleType is "van" or "car" or "pickup" or "other" ? value.VehicleType
                 : throw Error("vehicleType", "Select a vehicle type.");
+            if (value.Id != null) await GaPlanningService.GuardFleetChangeAsync(db, row, value.Capacity, value.Active,
+                DateOnly.FromDateTime(clock.GetUtcNow().ToOffset(TimeSpan.FromHours(7)).DateTime), ct);
             row.Capacity = value.Capacity is >= 1 and <= 999 ? value.Capacity : throw Error("capacity", "Enter a capacity from 1 to 999.");
             row.Ownership = value.Ownership is "company" or "regular_hire" or "temporary" ? value.Ownership
                 : throw Error("ownership", "Select an ownership class.");
@@ -88,6 +90,7 @@ internal sealed class GaFleetService(IDbContextFactory<CarServiceDbContext> fact
             var unit = value.UnitId is Guid id ? request.Assignment.Units.SingleOrDefault(x => x.Id == id)
                 : request.Assignment.Units.Count == 1 ? request.Assignment.Units.Single() : null;
             if (unit is null) throw Error("unitId", "Select a vehicle assigned to this trip.");
+            if (unit.PlanningRunId.HasValue) throw new GaAssignmentConflictException("Edit the pooled driver in Transport Planning.");
             var name = Optional(value.DriverName, "driverName", 160) ?? string.Empty;
             var phone = Optional(value.DriverPhone, "driverPhone", 40) ?? string.Empty;
             ValidateDriver(name, phone);
@@ -144,7 +147,8 @@ internal sealed class GaFleetService(IDbContextFactory<CarServiceDbContext> fact
     internal static async Task EnsureAvailableAsync(CarServiceDbContext db, TransportRequest request, Guid? vehicleId,
         string plate, string driver, string phone, Guid? excludeUnit, CancellationToken ct)
     {
-        var conflicts = await db.TransportUnits.Where(x => (excludeUnit == null || x.Id != excludeUnit) &&
+        await GaPlanningService.CheckLegacyAsync(db, request, vehicleId, driver, phone, ct);
+        var conflicts = await db.TransportUnits.Where(x => x.PlanningRunId == null && (excludeUnit == null || x.Id != excludeUnit) &&
                 x.TransportAssignment.TransportRequest.UsingDate == request.UsingDate &&
                 x.TransportAssignment.TransportRequest.StartTime < request.EndTime &&
                 request.StartTime < x.TransportAssignment.TransportRequest.EndTime &&

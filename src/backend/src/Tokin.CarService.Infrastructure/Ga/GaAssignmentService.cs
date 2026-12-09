@@ -168,13 +168,16 @@ internal sealed class GaAssignmentService(
                     && x.Status == TransportRequestStatus.Assigned,
                     cancellationToken);
             if (request is null) return false;
-            var unit = await db.TransportUnits.AsNoTracking()
+            var units = await db.TransportUnits.AsNoTracking()
                 .Where(x => x.TransportAssignment.TransportRequestId == requestId)
-                .SingleOrDefaultAsync(cancellationToken);
+                .Take(2).ToArrayAsync(cancellationToken);
+            if (units.Length > 1) throw ValidationError("requestId", "This booking has multiple runs. A booking-wide driver message would be ambiguous.");
+            var unit = units.SingleOrDefault();
             if (unit is null) return false;
             if (unit.DriverName.Length == 0) throw ValidationError("driverName", "Assign a driver before dispatch.");
             if (action != DriverDispatchAction.Sent || !await db.DriverDispatchEvents.AnyAsync(x =>
-                x.TransportRequestId == requestId && x.Action == DriverDispatchAction.Sent && x.DriverRevision == unit.DriverRevision,
+                x.TransportRequestId == requestId && x.Action == DriverDispatchAction.Sent && x.DriverRevision == unit.DriverRevision &&
+                (unit.PlanningRunId == null || x.TransportUnitId == unit.Id),
                 cancellationToken))
             {
                 db.DriverDispatchEvents.Add(new DriverDispatchEvent
@@ -324,9 +327,10 @@ internal sealed class GaAssignmentService(
                 && x.RequestType == TransportRequestType.OutsideCompany,
                 cancellationToken);
         if (request is null) return null;
-        var unit = request.Assignment?.Units.SingleOrDefault();
+        var unit = request.Assignment?.Units.Count == 1 ? request.Assignment.Units.Single() : null;
         var sent = unit is not null && await db.DriverDispatchEvents.AsNoTracking().AnyAsync(x =>
-            x.TransportRequestId == requestId && x.Action == DriverDispatchAction.Sent && x.DriverRevision == unit.DriverRevision,
+            x.TransportRequestId == requestId && x.Action == DriverDispatchAction.Sent && x.DriverRevision == unit.DriverRevision &&
+                (unit.PlanningRunId == null || x.TransportUnitId == unit.Id),
             cancellationToken);
         var date = request.UsingDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var start = request.StartTime.ToString("HH:mm", CultureInfo.InvariantCulture);

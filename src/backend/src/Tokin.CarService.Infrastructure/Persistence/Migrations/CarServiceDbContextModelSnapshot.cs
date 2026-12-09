@@ -572,6 +572,33 @@ namespace Tokin.CarService.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Tokin.CarService.Domain.Requests.PlanningDay", b =>
+                {
+                    b.Property<DateOnly>("ServiceDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("RunsJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.HasKey("ServiceDate");
+
+                    b.ToTable("PlanningDays", "transport", t =>
+                        {
+                            t.HasCheckConstraint("CK_PlanningDays_RunsJson", "ISJSON([RunsJson]) = 1");
+                        });
+                });
+
             modelBuilder.Entity("Tokin.CarService.Domain.Requests.RequestPassenger", b =>
                 {
                     b.Property<Guid>("Id")
@@ -977,6 +1004,9 @@ namespace Tokin.CarService.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(40)
                         .HasColumnType("nvarchar(40)");
+
+                    b.Property<Guid?>("PlanningRunId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid>("TransportAssignmentId")
                         .HasColumnType("uniqueidentifier");

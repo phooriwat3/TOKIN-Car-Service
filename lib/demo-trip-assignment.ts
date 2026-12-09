@@ -28,6 +28,17 @@ function batchKey(unitId: string, bookingId: string) {
 }
 
 export function assertDemoTripAvailable(data: AppData, target: Booking, units: ManualTransportUnit[]) {
+  const runs = data.planningDays?.[target.usingDate]?.runs ?? [];
+  for (const run of runs) {
+    if (run.passengerKeys.some(key => key.startsWith(target.id + "/")))
+      throw new Error("Edit this pooled booking in Transport Planning.");
+    if (target.startTime >= run.endTime || run.startTime >= target.endTime) continue;
+    const vehicle = data.vehicles.find(v => v.id === run.vehicleId);
+    if (units.some(u => u.vehicleId === run.vehicleId ||
+        (vehicle && plateKey(vehicle.licensePlate) === plateKey(u.licensePlate)) ||
+        (u.driverName.trim() && u.driverName.trim().toLowerCase() === run.driverName.trim().toLowerCase())))
+      throw new Error("The vehicle or driver already has an overlapping planned run.");
+  }
   const occupied = data.bookings.filter(booking => booking.id !== target.id && booking.usingDate === target.usingDate &&
     ["assigned", "scheduled", "in_progress"].includes(booking.status))
     .flatMap(booking => (booking.assignment?.manualTransportUnits ?? []).map(unit => ({ booking, unit })));

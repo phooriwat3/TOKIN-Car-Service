@@ -8,6 +8,15 @@ describe("route access model", () => {
       for (const role of ["requester", "driver", "approver", "finance", "executive", "auditor"]) expect(canAccessPath(path, role)).toBe(false);
     }
   });
+  it("limits planning pages and mutation routes to GA administrators", () => {
+    for (const path of ["/admin/planning", "/api/transport/ga/planning"]) {
+      expect(canAccessPath(path, "admin")).toBe(true);
+      expect(isPublicPath(path)).toBe(false);
+      for (const role of ["finance", "auditor", "executive", "requester", "driver", "approver"]) {
+        expect(canAccessPath(path, role)).toBe(false);
+      }
+    }
+  });
   it("restricts the GA notification center to administrators", () => {
     expect(canAccessPath("/admin/notifications", "admin")).toBe(true);
     for (const role of ["requester", "driver", "approver", "finance", "executive", "auditor"]) {
