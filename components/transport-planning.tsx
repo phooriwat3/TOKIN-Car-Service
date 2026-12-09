@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, type DragEvent, type ReactNode } from "react";
-import { BusFront, GripVertical, Plus, UsersRound } from "lucide-react";
+import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import { BusFront, ChevronDown, GripVertical, Plus, UsersRound } from "lucide-react";
 import { getBangkokDateString } from "@/lib/date-format";
 import { groupPlanningPassengers } from "@/lib/planning-passenger-groups";
 import { useFleet, plateKey, type FleetVehicle } from "@/lib/use-fleet";
@@ -11,10 +11,17 @@ import { FleetVehiclePicker } from "./fleet-vehicle-picker";
 import { PageHeader } from "./page-header";
 import { PlanningRecommendations } from "./planning-recommendations";
 import { TransportOrders } from "./transport-orders";
-import { Button, Card, Field, Input, Select } from "./ui";
+import { PlanningAssignmentDialog } from "./planning-assignment-dialog";
+import { Button, Card, Field, Input } from "./ui";
 
 type Draft = { version: number; runs: PlanningRun[] };
 type Extension = (context: { day: PlanningDay; runs: PlanningRun[]; change: (runs: PlanningRun[]) => void }) => ReactNode;
+const tabNames = ["Passengers", "Runs", "Recommendations", "Orders"] as const;
+type Tab = typeof tabNames[number];
+const hashes: Record<Tab, string> = {
+  Passengers: "planning-passengers", Runs: "planning-runs", Recommendations: "planning-recommendations", Orders: "transport-orders",
+};
+
 const dragType = "application/x-tokin-riders";
 
 function issueFor(run: PlanningRun, runs: PlanningRun[], day: PlanningDay, vehicles: FleetVehicle[]) {
@@ -40,7 +47,54 @@ export function TransportPlanning({ sqlServer, extension }: { sqlServer: boolean
   const [date, setDate] = useState(() => getBangkokDateString());
   const [draft, setDraft] = useState<Draft>();
   const [selected, setSelected] = useState<string[]>([]);
-  const [target, setTarget] = useState("");
+  const [tab, setTab] = useState<Tab>("Passengers");
+  const [openRun, setOpenRun] = useState("");
+  const [focusRun, setFocusRun] = useState("");
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
+  const selectTrigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const fromHash = () => {
+      const hash = window.location.hash.slice(1);
+      setTab(tabNames.find(name => hashes[name] === hash) ?? "Passengers");
+    };
+    fromHash();
+    window.addEventListener("hashchange", fromHash);
+    window.addEventListener("popstate", fromHash);
+    return () => {
+      window.removeEventListener("hashchange", fromHash);
+      window.removeEventListener("popstate", fromHash);
+    };
+  }, []);
+  useEffect(() => {
+    if (!focusRun || tab !== "Runs") return;
+    const element = document.getElementById(`run-${focusRun}`);
+    element?.focus({ preventScroll: true });
+    element?.scrollIntoView({ block: "start", behavior: "instant" });
+    setFocusRun("");
+  }, [tab, focusRun]);
+  function activate(next: Tab) {
+    setTab(next);
+    window.history.replaceState(window.history.state, "", "#" + hashes[next]);
+  }
+  function showRun(id: string) {
+    setOpenRun(id);
+    setFocusRun(id);
+    activate("Runs");
+  }
+  function tabKeys(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    let next: number;
+    switch (event.key) {
+      case "ArrowRight": next = (index + 1) % tabNames.length; break;
+      case "ArrowLeft": next = (index + tabNames.length - 1) % tabNames.length; break;
+      case "Home": next = 0; break;
+      case "End": next = tabNames.length - 1; break;
+      default: return;
+    }
+    event.preventDefault();
+    activate(tabNames[next]);
+    document.getElementById(`tab-${tabNames[next]}`)?.focus();
+  }
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -83,14 +137,14 @@ export function TransportPlanning({ sqlServer, extension }: { sqlServer: boolean
   function dragOver(event: DragEvent) {
     if (event.dataTransfer.types.includes(dragType)) event.preventDefault();
   }
-  function addRun() {
+  function addRun(vehicleId = "") {
     const first = passengers.find(p => selected.includes(p.key)) ?? available[0];
     const id = crypto.randomUUID();
     change([...runs.map(run => ({ ...run, passengerKeys: run.passengerKeys.filter(k => !selected.includes(k)) })),
-      { id, vehicleId: "", startTime: first?.startTime ?? "08:00", endTime: first?.endTime ?? "09:00", pickup: first?.pickup ?? "",
+      { id, vehicleId, startTime: first?.startTime ?? "08:00", endTime: first?.endTime ?? "09:00", pickup: first?.pickup ?? "",
         destination: first?.destination ?? "", driverName: "", driverPhone: "", passengerKeys: selected }]);
     setSelected([]);
-    setTarget(id);
+    showRun(id);
   }
   async function save() {
     if (!draft || saving || issues.some(Boolean)) return;
@@ -106,7 +160,7 @@ export function TransportPlanning({ sqlServer, extension }: { sqlServer: boolean
   }
   function discard() {
     if (draft && !window.confirm("Discard the unsaved changes to this plan?")) return false;
-    setDraft(undefined); setSelected([]); setTarget(""); setError(""); setNotice("");
+    setDraft(undefined); setSelected([]); setOpenRun(""); setOpenGroups({}); setDialogOpen(false); setError(""); setNotice("");
     return true;
   }
   function passengerRow(p: PlanningPassenger, inRun: boolean) {
@@ -124,91 +178,171 @@ export function TransportPlanning({ sqlServer, extension }: { sqlServer: boolean
       {inRun && <Button size="sm" variant="ghost" aria-label={`Remove ${p.name} from run`} onClick={() => move([p.key], "")}>Remove</Button>}
     </li>;
   }
-  return <div className="min-w-0 space-y-4">
-    <PageHeader title="Transport Planning" description="Group passengers into vehicle runs for the service day."
-      action={<Button disabled={!draft || saving || issues.some(Boolean)} onClick={() => void save()}>{saving ? "Saving…" : "Save plan"}</Button>} />
-    <div className="flex flex-wrap items-center gap-3"><div className="w-48"><Field label="Service date"><Input type="date" value={date} disabled={saving || planner.loading}
-      onChange={e => { if (e.target.value && e.target.value !== date && discard()) setDate(e.target.value); }} /></Field></div>
+  function seatLabel(run: PlanningRun, vehicle?: FleetVehicle) {
+    const occupied = run.passengerKeys.length;
+    return vehicle ? `${occupied} occupied · ${Math.max(0, vehicle.capacity - occupied)} seats remaining` : `${occupied} occupied`;
+  }
+  function renderRuns(compact: boolean) {
+    return <section aria-label="Vehicle runs" className="min-w-0 space-y-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 font-semibold"><BusFront className="size-5 text-brand-700" aria-hidden/>Vehicle runs</h2>
+        <Button variant="secondary" onClick={() => addRun()}><Plus className="size-4" aria-hidden/>Add run</Button>
+      </div>
+      {!runs.length && <div className="rounded-lg border border-dashed border-line-2 bg-white p-4 text-sm text-slate-600">Add a run to assign a vehicle and passengers.</div>}
+      {runs.map((run, index) => {
+        const vehicle = fleet.vehicles.find(v => v.id === run.vehicleId);
+        const riders = run.passengerKeys.map(key => passengers.find(p => p.key === key)).filter((p): p is PlanningPassenger => !!p);
+        const expanded = openRun === run.id;
+        return <Card key={run.id} role="region" aria-label={`Run ${index + 1}`} onDragOver={dragOver} onDrop={e => drop(e, run.id)}
+          className="min-w-0 overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 py-2">
+            <div className="min-w-0 flex-1 basis-44">
+              <h3 className="min-w-0 font-semibold">
+                {compact ? <span>Run {index + 1} · {vehicle?.licensePlate ?? "Choose vehicle"}</span> :
+                  <button id={`run-${run.id}`} type="button" aria-label={`Run ${index + 1}`} aria-expanded={expanded} aria-controls={`run-body-${run.id}`}
+                    className="flex min-h-10 w-full scroll-mt-20 items-center gap-2 break-words text-left focus-visible:outline-brand-600"
+                    onClick={() => setOpenRun(expanded ? "" : run.id)}>
+                    <ChevronDown aria-hidden className={`size-4 shrink-0 text-brand-700 transition-transform ${expanded ? "" : "-rotate-90"}`}/>
+                    <span>Run {index + 1} · {vehicle?.licensePlate ?? "Choose vehicle"}</span>
+                  </button>}
+              </h3>
+              <p className="break-words text-sm text-slate-600">{run.startTime} – {run.endTime}{run.destination && ` · ${run.destination}`}</p>
+            </div>
+            {compact && <Button variant="ghost" size="sm" aria-label={`Edit run ${index + 1}`} onClick={() => showRun(run.id)}>Edit</Button>}
+            <span className="rounded bg-surface-2 px-2 py-1 text-xs font-semibold">{seatLabel(run, vehicle)}</span>
+          </div>
+          {compact ? <details className="border-t border-line">
+            <summary className="cursor-pointer px-3 py-2 text-sm text-slate-600">{riders.length} passenger{riders.length === 1 ? "" : "s"}</summary>
+            <ul>{riders.map(p => passengerRow(p, true))}</ul>
+          </details> :
+            <div hidden={!expanded} id={`run-body-${run.id}`} className="space-y-3 border-t border-line p-3">
+              {expanded && <><FleetVehiclePicker sqlServer={sqlServer} value={run.vehicleId} onSelect={v => edit(run.id, { vehicleId: v?.id ?? "" })}/>
+              <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+                {([["startTime", "Departure", "time"], ["endTime", "End time", "time"], ["pickup", "Pickup", "text"], ["destination", "Destination", "text"],
+                  ["driverName", "Driver name (optional)", "text"], ["driverPhone", "Driver phone (optional)", "tel"]] as const).map(([key, label, type]) =>
+                  <Field key={key} label={label}><Input type={type} value={run[key]} onChange={e => edit(run.id, { [key]: e.target.value })}/></Field>)}
+              </div>
+              {riders.length ? <ul aria-label="Assigned passengers" className="overflow-hidden rounded-md border border-line">{riders.map(p => passengerRow(p, true))}</ul> :
+                <p className="text-sm text-slate-600">Select passengers in the Passengers tab to add them to this run.</p>}
+              <Button size="sm" variant="ghost" onClick={() => {
+                change(runs.filter(r => r.id !== run.id));
+                setOpenRun("");
+                const removed = new Set(run.passengerKeys);
+                setSelected(selected.filter(key => !removed.has(key)));
+              }}>Remove run</Button></>}
+            </div>}
+          {issues[index] && <p className="border-t border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">{issues[index]}</p>}
+        </Card>;
+      })}
+    </section>;
+  }
+  const issueIndex = issues.findIndex(Boolean);
+  const hasSelection = Boolean(selected.length && (tab === "Runs" || tab === "Passengers"));
+  const providerNames = new Map(fleet.providers.map(p => [p.id, p.companyName]));
+  return <div className="min-w-0 space-y-3">
+    <PageHeader title="Transport Planning" description="Group passengers into vehicle runs for the service day."/>
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2"><div className="w-44">
+      <Field label="Service date"><Input type="date" value={date} disabled={saving || planner.loading}
+        onChange={e => { if (e.target.value && e.target.value !== date && discard()) setDate(e.target.value); }}/></Field></div>
       {day && <span className="text-sm text-slate-600">{available.length} unassigned · {assigned.size} planned</span>}
-      {day && <a href="#planning-recommendations" className="text-sm font-medium text-brand-700 underline">Review recommendations</a>}
-      {day && <a href="#transport-orders" className="text-sm font-medium text-brand-700 underline">Transport orders</a>}
-      {draft && <Button size="sm" variant="ghost" disabled={saving} onClick={() => { if (discard()) void planner.refresh(); }}>Discard changes</Button>}
     </div>
     {notice && <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800">{notice}</p>}
     {(error || planner.error || fleet.error) && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{error || planner.error?.message || fleet.error?.message}
       <button className="ml-2 underline" disabled={saving} onClick={() => { if (discard()) { void planner.refresh(); void fleet.retry(); } }}>Reload plan</button></p>}
     {planner.loading && !day && <p role="status">Loading transport plan…</p>}
-    {day && <fieldset disabled={saving} className="min-w-0 space-y-4">
-      {extension?.({ day, runs, change })}
-      {selected.length > 0 && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-brand-200 bg-brand-50 p-3">
-        <strong className="text-sm">{selected.length} selected</strong>
-        <div className="min-w-40 flex-1 sm:max-w-xs"><Field label="Move passengers to"><Select value={target} onChange={e => setTarget(e.target.value)}>
-          <option value="">Unassigned passengers</option>{runs.map((run, i) => <option key={run.id} value={run.id}>Run {i + 1} · {fleet.vehicles.find(v => v.id === run.vehicleId)?.licensePlate ?? "Choose vehicle"}</option>)}
-        </Select></Field></div>
-        <Button size="sm" onClick={() => move(selected, target)}>Move selected</Button>
-        <Button size="sm" variant="secondary" onClick={addRun}>New run with selected</Button>
-        <Button size="sm" variant="ghost" onClick={() => setSelected([])}>Clear</Button>
-      </div>}
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(15rem,0.85fr)_minmax(0,1.5fr)]">
-        <Card className="min-w-0 p-4" role="region" aria-label="Unassigned passengers" onDragOver={dragOver} onDrop={e => drop(e, "")}>
-          <h2 className="mb-3 flex items-center gap-2 font-semibold"><UsersRound className="size-5 text-brand-700" />Unassigned passengers</h2>
-          {available.length === 0 && <p className="text-sm text-slate-600">No unassigned passengers for this day.</p>}
-          <div className="space-y-3">{groups.map(route => <section key={route.firstKey}
-            aria-label={`${route.destination || "Destination pending"} departures ${route.firstDeparture}`}
-            className="space-y-2 border-t border-line pt-3">
-            <h3 className="break-words text-sm font-semibold">{route.destination || "Destination pending"}</h3>
-            <p className="text-xs text-slate-600">Departing {route.firstDeparture || "at an unconfirmed time"}{route.lastDeparture !== route.firstDeparture && ` – ${route.lastDeparture}`}</p>
-            {Array.from(route.bookings.values()).map(group => {
-            const first = group[0];
-            const keys = group.map(p => p.key);
-            const allSelected = keys.every(k => selected.includes(k));
-            return <div key={first.bookingId} className="overflow-hidden rounded-md border border-line">
-              <div className="space-y-1 bg-surface-2 p-3 text-sm">
-                <label className="flex items-center gap-2 font-semibold"><input type="checkbox" aria-label={`Select booking ${first.bookingNo}`} checked={allSelected}
-                  className="size-4 accent-brand-600" onChange={() => setSelected([...selected.filter(k => !keys.includes(k)), ...(allSelected ? [] : keys)])}/>{first.bookingNo}</label>
-                <p className="break-words">From {first.pickup}</p><p className="text-xs text-slate-600">{first.startTime} – {first.endTime}</p>
-              </div><ul>{group.map(p => passengerRow(p, false))}</ul>
-            </div>;
-          })}</section>)}</div>
-        </Card>
-        <section aria-label="Vehicle runs" className="min-w-0 space-y-3">
-          <div className="flex items-center justify-between gap-2"><h2 className="flex items-center gap-2 font-semibold"><BusFront className="size-5 text-brand-700"/>Vehicle runs</h2>
-            <Button size="sm" variant="secondary" onClick={addRun}><Plus className="size-4"/>Add run</Button></div>
-          {!runs.length && <div className="rounded-lg border border-dashed border-line-2 bg-white p-5 text-sm text-slate-600">Add a run to assign a vehicle and passengers.</div>}
-          {runs.map((run, index) => {
-            const vehicle = fleet.vehicles.find(v => v.id === run.vehicleId);
-            const riders = run.passengerKeys.map(key => passengers.find(p => p.key === key)).filter((p): p is PlanningPassenger => !!p);
-            return <Card key={run.id} role="region" aria-label={`Run ${index + 1}`} onDragOver={dragOver} onDrop={e => drop(e, run.id)} className="min-w-0 p-4">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h3 id={`run-${run.id}`} tabIndex={-1} className="scroll-mt-20 font-semibold">Run {index + 1}</h3>
-                <Button size="sm" variant="ghost" onClick={() => { change(runs.filter(r => r.id !== run.id)); if (target === run.id) setTarget(""); }}>Remove run</Button></div>
-              <FleetVehiclePicker sqlServer={sqlServer} value={run.vehicleId} onSelect={v => edit(run.id, { vehicleId: v?.id ?? "" })} />
-              <div className="my-3 grid min-w-0 gap-2 sm:grid-cols-2">
-                {([["startTime", "Departure", "time"], ["endTime", "End time", "time"], ["pickup", "Pickup", "text"], ["destination", "Destination", "text"],
-                  ["driverName", "Driver name (optional)", "text"], ["driverPhone", "Driver phone (optional)", "tel"]] as const).map(([key, label, type]) =>
-                  <Field key={key} label={label}><Input type={type} value={run[key]} onChange={e => edit(run.id, { [key]: e.target.value })}/></Field>)}
-              </div>
-              <div className="overflow-hidden rounded-md border border-line">
-                <div className="bg-surface-2 px-3 py-2 text-sm font-semibold">{riders.length} occupied{vehicle && ` · ${Math.max(0, vehicle.capacity - riders.length)} seats remaining`}</div>
-                <ul>{riders.map(p => passengerRow(p, true))}</ul>
-                {!riders.length && <p className="p-3 text-sm text-slate-600">Select passengers to move here, or drag them onto this run.</p>}
-              </div>
-              {issues[index] && <p role="status" className="mt-2 text-sm font-medium text-amber-800">{issues[index]}</p>}
-            </Card>;
-          })}
-        </section>
+    {day && <>
+      <div role="tablist" aria-label="Planning workspace" className="grid min-w-0 grid-cols-2 min-[375px]:grid-cols-[1fr_.65fr_1.45fr_.65fr] rounded-lg border border-line bg-white p-1 sm:inline-flex">
+        {tabNames.map((name, i) => <button type="button" role="tab" id={`tab-${name}`} key={name}
+          tabIndex={tab === name ? 0 : -1} aria-selected={tab === name} aria-controls={`panel-${name}`}
+          className={`min-h-11 min-w-0 rounded-md px-0.5 text-xs font-semibold focus-visible:outline-brand-600 sm:px-4 sm:text-sm ${tab === name ? "bg-brand-50 text-brand-800 ring-1 ring-inset ring-brand-200" : "text-slate-600 hover:bg-surface-2"}`}
+          onClick={() => activate(name)} onKeyDown={event => tabKeys(event, i)}>{name}</button>)}
       </div>
-      <PlanningRecommendations key={date} sqlServer={sqlServer} day={day} runs={runs} vehicles={fleet.vehicles}
-        providerNames={new Map(fleet.providers.map(p => [p.id, p.companyName]))}
-        onUse={suggestion => {
-          const { reason: _reason, ...proposed } = suggestion;
-          const id = crypto.randomUUID();
-          change([...runs, { ...proposed, id, driverName: "", driverPhone: "" }]);
-          setSelected([]);
-          setTarget(id);
-          requestAnimationFrame(() => document.getElementById(`run-${id}`)?.focus());
-        }} />
-      <TransportOrders key={`${date}-${day.version}-${Boolean(draft)}`} sqlServer={sqlServer} day={day} dirty={Boolean(draft)}
-        vehicles={fleet.vehicles} providerNames={new Map(fleet.providers.map(p => [p.id, p.companyName]))} />
-    </fieldset>}
+      <fieldset disabled={saving} className="min-w-0">
+        {extension?.({ day, runs, change })}
+        <div role="tabpanel" id="panel-Passengers" aria-labelledby="tab-Passengers" hidden={tab !== "Passengers"}>
+          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+            <section role="region" aria-label="Unassigned passengers" onDragOver={dragOver} onDrop={e => drop(e, "")} className="min-w-0 space-y-2.5">
+              <h2 className="flex min-h-10 items-center gap-2 font-semibold"><UsersRound className="size-5 text-brand-700" aria-hidden/>Unassigned passengers</h2>
+              {!available.length && <p className="rounded-md border border-line bg-white p-4 text-sm text-slate-600">No unassigned passengers for this day.</p>}
+              {groups.map((route, index) => {
+                const bookings = Array.from(route.bookings.values());
+                const groupKey = route.destination && /^([01]\d|2[0-3]):[0-5]\d$/.test(route.firstDeparture)
+                  ? JSON.stringify([route.destination, route.firstDeparture]) : route.firstKey;
+                const expanded = openGroups[groupKey] ?? index === 0;
+                const count = bookings.reduce((n, booking) => n + booking.length, 0);
+                const range = route.firstDeparture === route.lastDeparture ? route.firstDeparture : `${route.firstDeparture} – ${route.lastDeparture}`;
+                return <Card key={groupKey} role="region" aria-label={`${route.destination || "Destination pending"} departures ${route.firstDeparture}`} className="min-w-0 overflow-hidden">
+                  <h3><button type="button" aria-expanded={expanded} aria-controls={`passenger-group-${index}`}
+                    onClick={() => setOpenGroups({ ...openGroups, [groupKey]: !expanded })}
+                    className="flex min-h-12 w-full items-center justify-between gap-2 p-3 text-left focus-visible:outline-brand-600">
+                    <span className="flex min-w-0 items-center gap-2"><ChevronDown aria-hidden className={`size-4 shrink-0 text-brand-700 ${expanded ? "" : "-rotate-90"}`}/>
+                      <span className="min-w-0"><strong className="block break-words text-sm">{route.destination || "Destination pending"}</strong>
+                        <span className="block text-xs text-slate-600">{range || "Time pending"}</span></span></span>
+                    <span className="shrink-0 text-xs text-slate-600">{count} passenger{count === 1 ? "" : "s"}</span>
+                  </button></h3>
+                  <div hidden={!expanded} id={`passenger-group-${index}`}>
+                    {bookings.map(group => {
+                      const first = group[0], keys = group.map(p => p.key);
+                      const checked = keys.every(k => selected.includes(k));
+                      return <div key={first.bookingId} className="border-t border-line">
+                        <label className="flex min-h-11 items-center gap-2 bg-surface-2 px-3 py-1.5 text-sm">
+                          <input type="checkbox" aria-label={`Select booking ${first.bookingNo}`} checked={checked} className="size-4 shrink-0 accent-brand-600"
+                            onChange={() => setSelected([...selected.filter(k => !keys.includes(k)), ...(checked ? [] : keys)])}/>
+                          <span className="min-w-0 break-words"><strong>{first.bookingNo}</strong><small className="block text-slate-600">{first.startTime} – {first.endTime} · From {first.pickup}</small></span>
+                        </label><ul>{group.map(p => passengerRow(p, false))}</ul>
+                      </div>;
+                    })}
+                  </div>
+                </Card>;
+              })}
+            </section>
+            <div className="hidden min-w-0 lg:block">{renderRuns(true)}</div>
+          </div>
+        </div>
+        <div role="tabpanel" id="panel-Runs" aria-labelledby="tab-Runs" hidden={tab !== "Runs"}>{renderRuns(false)}</div>
+        <div role="tabpanel" id="panel-Recommendations" aria-labelledby="tab-Recommendations" hidden={tab !== "Recommendations"}>
+          <PlanningRecommendations key={date} sqlServer={sqlServer} day={day} runs={runs} vehicles={fleet.vehicles} providerNames={providerNames}
+            onUse={suggestion => {
+              const { reason: _reason, ...proposed } = suggestion;
+              const id = crypto.randomUUID();
+              change([...runs, { ...proposed, id, driverName: "", driverPhone: "" }]);
+              setSelected([]);
+              showRun(id);
+            }}/>
+        </div>
+        <div role="tabpanel" id="panel-Orders" aria-labelledby="tab-Orders" hidden={tab !== "Orders"}>
+          <TransportOrders key={`${date}-${day.version}-${Boolean(draft)}`} sqlServer={sqlServer} day={day} dirty={Boolean(draft)} vehicles={fleet.vehicles} providerNames={providerNames}/>
+        </div>
+      </fieldset>
+      {(draft || hasSelection) && <div role="region" aria-label="Planning actions"
+        className="sticky bottom-0 z-20 -mx-1 space-y-2 rounded-t-lg border border-line-2 bg-white px-3 py-2 pb-[max(.5rem,env(safe-area-inset-bottom))] shadow-lg">
+        {hasSelection && <div className="flex flex-wrap items-center gap-2">
+          <strong className="mr-auto text-sm">{selected.length} selected</strong>
+          <Button variant="ghost" size="sm" disabled={saving} onClick={() => setSelected([])}>Clear</Button>
+          <Button ref={selectTrigger} size="sm" variant="secondary" disabled={saving} onClick={() => setDialogOpen(true)}>Assign passengers</Button>
+        </div>}
+        {draft && <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0 basis-full sm:flex-1 sm:basis-24"><strong className="block text-sm">Unsaved changes</strong>
+            {issueIndex >= 0 && <button type="button" id="plan-validation" className="break-words text-left text-xs text-amber-900 underline"
+              onClick={() => showRun(runs[issueIndex].id)}>Run {issueIndex + 1} · {issues[issueIndex]}</button>}
+          </div>
+          <Button variant="ghost" size="sm" className="ml-auto" disabled={saving} onClick={() => { if (discard()) void planner.refresh(); }}>Discard changes</Button>
+          <Button size="sm" disabled={saving || issueIndex >= 0} aria-describedby={issueIndex >= 0 ? "plan-validation" : undefined}
+            onClick={() => void save()}>{saving ? "Saving…" : "Save plan"}</Button>
+          <span className="sr-only" role="status">{issueIndex >= 0 ? `Run ${issueIndex + 1}. ${issues[issueIndex]}` : "Plan ready to save."}</span>
+        </div>}
+      </div>}
+      {dialogOpen && <PlanningAssignmentDialog selected={selected} runs={runs} vehicles={fleet.vehicles} sqlServer={sqlServer}
+        onClose={() => { setDialogOpen(false); requestAnimationFrame(() => selectTrigger.current?.focus()); }}
+        onAssign={(target, vehicleId) => {
+          setDialogOpen(false);
+          if (target === "new") addRun(vehicleId);
+          else {
+            move(selected, target);
+            if (target) showRun(target);
+            else { activate("Passengers"); requestAnimationFrame(() => document.getElementById("tab-Passengers")?.focus()); }
+          }
+        }}/>}
+    </>}
   </div>;
 }

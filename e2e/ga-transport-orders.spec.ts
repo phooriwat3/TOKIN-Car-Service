@@ -30,10 +30,14 @@ async function loadOrderDay(page: Page) {
     data.planningDays = { [date]: { version: 1, runs } };
     localStorage.setItem("csrs-mvp-data", JSON.stringify(data));
   }, date);
-  await page.goto("/admin/planning");
-  await expect(page.getByRole("region", { name: "Vehicle runs" })).toBeVisible();
+  await page.goto("/admin/planning#transport-orders");
+  await expect(page.getByRole("tab", { name: "Orders", exact: true })).toHaveAttribute("aria-selected", "true");
+  return openOrders(page);
+}
+
+async function openOrders(page: Page) {
   await page.getByLabel("Service date").fill(date);
-  await page.getByRole("link", { name: "Transport orders", exact: true }).click();
+  await page.getByRole("tab", { name: "Orders", exact: true }).click();
   const panel = page.getByRole("region", { name: "Transport orders" });
   await expect(panel.getByLabel("Order type")).toBeVisible();
   return panel;
@@ -74,8 +78,7 @@ test("GA prepares six provider runs, exports reviewed text, and records manual h
   await expect(history).toContainText("Handoff recorded by GA");
   await expect(history.getByRole("button", { name: "Record handoff" })).toHaveCount(0);
   await page.reload();
-  await expect(page.getByRole("region", { name: "Vehicle runs" })).toBeVisible();
-  await page.getByLabel("Service date").fill(date);
+  await openOrders(page);
   await expect(history).toContainText("Handoff recorded by GA");
   await panel.getByLabel("Order recipient").selectOption("internal");
   await panel.getByLabel("Include run 11 GA-11").check();
@@ -90,8 +93,7 @@ test("GA prepares six provider runs, exports reviewed text, and records manual h
     localStorage.setItem("csrs-mvp-data", JSON.stringify(data));
   });
   await page.reload();
-  await expect(page.getByRole("region", { name: "Vehicle runs" })).toBeVisible();
-  await page.getByLabel("Service date").fill(date);
+  await openOrders(page);
   const internal = history.getByRole("listitem").filter({ hasText: "Internal transport" });
   await internal.getByRole("button", { name: "View details" }).click();
   await internal.getByRole("checkbox").check();
@@ -100,13 +102,47 @@ test("GA prepares six provider runs, exports reviewed text, and records manual h
   await expect(internal.getByRole("button", { name: "Export text" })).toBeDisabled();
 });
 
+test("320px planner brings a new run into view and keeps save reachable on a long day", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await loadOrderDay(page);
+  await page.getByRole("tab", { name: "Runs", exact: true }).click();
+  const add = page.getByRole("button", { name: "Add run", exact: true });
+  await add.click();
+  const last = page.getByRole("button", { name: "Run 12", exact: true });
+  const save = page.getByRole("button", { name: "Save plan", exact: true });
+  await expect(last).toBeFocused();
+  await expect(last).toBeInViewport({ ratio: 1 });
+  await expect(save).toBeInViewport({ ratio: 1 });
+  await expect(save).toBeDisabled();
+  await page.getByRole("region", { name: "Run 12", exact: true }).getByRole("button", { name: "Remove run" }).click();
+  await page.getByRole("button", { name: "Run 11", exact: true }).scrollIntoViewIfNeeded();
+  await expect(save).toBeEnabled();
+  await expect(save).toBeInViewport({ ratio: 1 });
+  await add.scrollIntoViewIfNeeded();
+  await expect(save).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
 test("phone isolates individual employee notices and blocks draft orders", async ({ page }, info) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const panel = await loadOrderDay(page);
-  const saved = page.getByRole("region", { name: "Run 1", exact: true });
-  await saved.getByLabel("Driver name (optional)").fill("Unsaved driver");
+  const runs = page.getByRole("tab", { name: "Runs", exact: true });
+  const orders = page.getByRole("tab", { name: "Orders", exact: true });
+  await runs.click();
+  const first = page.getByRole("button", { name: "Run 1", exact: true });
+  if (await first.getAttribute("aria-expanded") !== "true") await first.press("Enter");
+  const driver = page.getByRole("region", { name: "Run 1", exact: true }).getByLabel("Driver name (optional)");
+  await driver.fill("Unsaved driver");
+  const save = page.getByRole("button", { name: "Save plan", exact: true });
+  await page.getByRole("button", { name: "Run 11", exact: true }).scrollIntoViewIfNeeded();
+  await expect(save).toBeEnabled();
+  await expect(save).toBeInViewport({ ratio: 1 });
+  await orders.click();
   await expect(panel.getByLabel("Order type")).toBeDisabled();
   await expect(panel).toContainText("Save or discard");
+  await runs.click();
+  await expect(driver).toHaveValue("Unsaved driver");
+  await orders.click();
   page.once("dialog", dialog => void dialog.accept());
   await page.getByRole("button", { name: "Discard changes" }).click();
   await panel.getByLabel("Order type").selectOption("employee");

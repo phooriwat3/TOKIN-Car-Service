@@ -62,3 +62,20 @@ test("keeps GA work in Bookings and Schedule and isolates advanced tools", async
   await expect(page.getByRole("button", { name: "Delete all bookings" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Remove all legacy records" })).toBeVisible();
 });
+
+test("tablet Schedule keeps the heading on one line and the resource controls accessible", async ({ page }) => {
+  test.skip(Boolean(process.env.BASE_URL), "Uses local demo resources.");
+  await page.setViewportSize({ width: 820, height: 900 });
+  await page.goto("/admin/login");
+  await page.getByRole("button", { name: "Continue as administrator" }).click();
+  await expect(page).toHaveURL(/\/admin\/bookings$/);
+  await page.goto("/admin/calendar");
+  const heading = page.getByRole("heading", { name: "Schedule", level: 1, exact: true });
+  const toolbar = page.getByRole("group", { name: "Schedule controls" });
+  await expect(toolbar.getByLabel("Resource", { exact: true })).toBeVisible();
+  await expect(toolbar.getByRole("button", { name: "Week calendar" })).toBeVisible();
+  await expect(toolbar.getByRole("link", { name: "Daily transport setup" })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  expect(await heading.evaluate(el => el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight))).toBeLessThan(1.1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(820);
+});

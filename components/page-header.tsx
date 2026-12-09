@@ -12,8 +12,8 @@ export function PageHeader({
   action?: ReactNode;
 }) {
   return (
-    <header className="mb-5 flex min-w-0 flex-col items-start gap-4 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
-      <div className="min-w-0">
+    <header className="mb-4 flex min-w-0 flex-wrap items-end justify-between gap-x-5 gap-y-2.5">
+      <div className="min-w-0 flex-[1_1_17rem]">
         {eyebrow && (
           <p className="mb-1 text-xs font-semibold text-brand-700">
             {eyebrow}
@@ -24,7 +24,7 @@ export function PageHeader({
         </h1>
         <p className="mt-1.5 max-w-3xl text-sm leading-5 text-slate-600">{description}</p>
       </div>
-      {action && <div className="flex max-w-full flex-wrap items-center gap-2 sm:shrink-0">{action}</div>}
+      {action && <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{action}</div>}
     </header>
   );
 }

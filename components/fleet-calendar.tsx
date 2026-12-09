@@ -79,10 +79,10 @@ export default function FleetCalendar({ sqlServer, initialDate }: { sqlServer: b
     <div className="space-y-5">
       <PageHeader
         title="Schedule"
-        description="Check trips, vehicle and driver availability, and scheduling conflicts."
+        description="View trips and resource availability."
         action={
-          <div className="flex flex-wrap items-center gap-2">
-            <Field label="Resource" className="w-44 max-w-full">
+          <div role="group" aria-label="Schedule controls" className="flex min-w-0 flex-wrap items-center gap-2">
+            <Field label="Resource" className="w-full min-w-0 sm:w-44">
               <Select value={viewMode === "week" && resource === "drivers" ? "vehicles" : resource} onChange={(event) => setResource(event.target.value)}>
                 <option value="vehicles">All vehicles</option>
                 {viewMode === "gantt" && <option value="drivers">All drivers</option>}
@@ -91,12 +91,12 @@ export default function FleetCalendar({ sqlServer, initialDate }: { sqlServer: b
                 </optgroup>
               </Select>
             </Field>
-            <div className="flex items-center rounded-lg border border-line bg-slate-100 p-0.5" role="group" aria-label="Schedule view">
+            <div className="flex items-center max-w-full rounded border border-line bg-white p-0.5" role="group" aria-label="Schedule view">
               <button
                 type="button"
                 aria-pressed={viewMode === "gantt"}
                 onClick={() => setViewMode("gantt")}
-                className={`flex min-h-11 items-center gap-1.5 rounded-md px-3 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-brand ${
+                className={`flex min-h-10 items-center gap-1.5 rounded-sm px-2.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-brand ${
                   viewMode === "gantt"
                     ? "bg-brand-50 text-brand-800"
                     : "text-slate-600 hover:text-slate-900"
@@ -110,7 +110,7 @@ export default function FleetCalendar({ sqlServer, initialDate }: { sqlServer: b
                 type="button"
                 aria-pressed={viewMode === "week"}
                 onClick={() => setViewMode("week")}
-                className={`flex min-h-11 items-center gap-1.5 rounded-md px-3 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-brand ${
+                className={`flex min-h-10 items-center gap-1.5 rounded-sm px-2.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-brand ${
                   viewMode === "week"
                     ? "bg-brand-50 text-brand-800"
                     : "text-slate-600 hover:text-slate-900"
@@ -121,7 +121,7 @@ export default function FleetCalendar({ sqlServer, initialDate }: { sqlServer: b
               </button>
             </div>
 
-            <Link href="/admin/calendar/setup" className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-brand-700 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
+            <Link href="/admin/calendar/setup" className="inline-flex min-h-10 items-center gap-1.5 rounded px-2 text-sm font-semibold text-brand-700 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
                 <CarFront size={15} />
                 <span>Daily transport setup</span>
             </Link>
