@@ -2,8 +2,6 @@ export const OT_REQUEST_START = "08:00";
 export const OT_NORMAL_REQUEST_CUTOFF = "15:30";
 export const OT_REQUEST_END = "16:00";
 
-export type OtRequestPhase = "closed" | "normal" | "urgent";
-
 export function bangkokTime(date = new Date()) {
   return new Intl.DateTimeFormat("en-GB", {
     timeZone: "Asia/Bangkok",
@@ -26,7 +24,7 @@ export interface CutoffCountdown {
   formattedText: string;
 }
 
-export function getOtCutoffCountdown(date = new Date()): CutoffCountdown {
+export function getOtCutoffCountdown(date = new Date(), language: "en" | "th" = "th"): CutoffCountdown {
   const timeStr = bangkokTime(date);
   const [currentH, currentM] = timeStr.split(":").map(Number);
   const currentTotal = currentH * 60 + currentM;
@@ -41,10 +39,10 @@ export function getOtCutoffCountdown(date = new Date()): CutoffCountdown {
     const diff = normalTotal - currentTotal;
     const hours = Math.floor(diff / 60);
     const mins = diff % 60;
-    const formattedText =
-      hours > 0
-        ? `เหลือเวลาอีก ${hours} ชม. ${mins} นาที ก่อนตัดรอบปกติ (15:30 น.)`
-        : `เหลือเวลาอีก ${mins} นาที ก่อนตัดรอบปกติ (15:30 น.)`;
+    const duration = [hours && `${hours} hour${hours === 1 ? "" : "s"}`, mins && `${mins} minute${mins === 1 ? "" : "s"}`].filter(Boolean).join(" ");
+    const formattedText = language === "en"
+      ? `${duration} remaining before the standard cutoff (${OT_NORMAL_REQUEST_CUTOFF})`
+      : `เหลือเวลาอีก ${hours ? `${hours} ชั่วโมง ` : ""}${mins} นาที ก่อนตัดรอบปกติ (${OT_NORMAL_REQUEST_CUTOFF} น.)`;
 
     return {
       isBeforeCutoff: true,
@@ -62,7 +60,9 @@ export function getOtCutoffCountdown(date = new Date()): CutoffCountdown {
       isPastFinalCutoff: false,
       remainingMinutes: diff,
       remainingHours: 0,
-      formattedText: `เลยเวลาตัดรอบปกติ (15:30 น.) แล้ว — จัดอยู่ในรอบเสริม/ฉุกเฉิน (ปิดรับสิ้นสุด 16:00 น.)`,
+      formattedText: language === "en"
+        ? `The standard cutoff has passed. Booking closes at ${OT_REQUEST_END}.`
+        : `เลยเวลาตัดรอบปกติแล้ว ปิดรับคำขอเวลา ${OT_REQUEST_END} น.`,
     };
   }
 
@@ -71,6 +71,6 @@ export function getOtCutoffCountdown(date = new Date()): CutoffCountdown {
     isPastFinalCutoff: true,
     remainingMinutes: 0,
     remainingHours: 0,
-    formattedText: `ปิดรับคำขอจัดรถ OT สำหรับวันนี้แล้ว (สิ้นสุดรอบ 16:00 น.)`,
+    formattedText: language === "en" ? `Today’s booking window closed at ${OT_REQUEST_END}.` : `ปิดรับคำขอจัดรถ OT สำหรับวันนี้แล้ว (สิ้นสุดรอบ 16:00 น.)`,
   };
 }

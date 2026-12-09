@@ -1,4 +1,4 @@
-import { Check, Circle, CircleX, Clock3 } from "lucide-react";
+import { ArrowRight, Check, Circle, CircleX } from "lucide-react";
 import type { BookingStatus, RequestType } from "@/lib/types";
 import {
   requestJourneySteps,
@@ -7,7 +7,7 @@ import {
 } from "@/lib/request-status";
 
 const toneStyles: Record<RequestStatusTone, string> = {
-  active: "border-blue-200 bg-blue-50 text-blue-950",
+  active: "border-brand-200 bg-brand-50 text-brand-900",
   success: "border-emerald-200 bg-emerald-50 text-emerald-950",
   warning: "border-amber-200 bg-amber-50 text-amber-950",
   danger: "border-rose-200 bg-rose-50 text-rose-950",
@@ -17,76 +17,76 @@ const toneStyles: Record<RequestStatusTone, string> = {
 export function RequestStatusTimeline({
   status,
   requestType,
+  nextAction,
 }: {
   status: BookingStatus;
   requestType: RequestType;
+  nextAction?: string;
 }) {
   const presentation = requestStatusPresentation(status, requestType);
   const steps = requestJourneySteps(requestType);
 
   return (
     <section
-      className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-card"
+      className="min-w-0 rounded-2xl border border-line bg-white px-4 py-5 sm:px-5"
       aria-labelledby="request-progress-title"
     >
-      <div className={`border-b px-4 py-4 sm:px-5 ${toneStyles[presentation.tone]}`}>
-        <div className="flex items-start gap-3">
-          {presentation.tone === "danger" ? (
-            <CircleX className="mt-0.5 shrink-0" size={21} aria-hidden="true" />
-          ) : presentation.terminal ? (
-            <Check className="mt-0.5 shrink-0" size={21} aria-hidden="true" />
-          ) : (
-            <Clock3 className="mt-0.5 shrink-0" size={21} aria-hidden="true" />
-          )}
-          <div className="min-w-0">
-            <p className="text-[11px] font-bold uppercase tracking-[0.14em] opacity-70">
-              Current status
-            </p>
-            <h2 id="request-progress-title" className="mt-0.5 text-base font-bold">
-              {presentation.label}
-            </h2>
-            <p className="mt-1 text-sm leading-5 opacity-80">{presentation.summary}</p>
-          </div>
+      <div>
+        <p className="mb-2 text-sm font-medium text-gray-600">Current status</p>
+        <h2 id="request-progress-title" className={`inline-block rounded-lg border px-3 py-1.5 text-base font-bold ${toneStyles[presentation.tone]}`}>
+          {presentation.label}
+        </h2>
+        <p className="mt-2.5 text-[15px] leading-snug text-gray-600">{presentation.summary}</p>
+      </div>
+
+      <div className="mt-4 flex items-start gap-3 rounded-xl bg-brand-50 p-3.5 text-sm leading-relaxed text-ink">
+        <ArrowRight size={18} aria-hidden="true" className="mt-0.5 shrink-0 text-brand-700" />
+        <div>
+          <p className="font-bold">Your next step</p>
+          <p className="mt-0.5">{nextAction ?? presentation.nextAction}</p>
         </div>
       </div>
 
-      <ol className="grid gap-0 px-4 py-5 sm:grid-cols-4 sm:px-5" aria-label="Request progress">
+      <ol className="mt-5 grid sm:grid-cols-4" aria-label="Request progress">
         {steps.map((step, index) => {
           const complete = index < presentation.currentStep;
           const current = index === presentation.currentStep && !presentation.terminal;
-          const stopped = presentation.terminal && presentation.tone === "danger" && index === presentation.currentStep;
+          const stopped = presentation.terminal && index === presentation.currentStep;
           return (
             <li
               key={step.title}
-              className="relative flex min-w-0 gap-3 pb-5 last:pb-0 sm:block sm:pb-0 sm:pr-3"
-              aria-current={current ? "step" : undefined}
+              className="relative flex min-w-0 gap-3 pb-3.5 last:pb-0 sm:block sm:pb-0 sm:pr-3"
+              aria-current={current || stopped ? "step" : undefined}
             >
               {index < steps.length - 1 && (
                 <span
                   aria-hidden="true"
-                  className={`absolute left-[11px] top-6 h-[calc(100%-1.25rem)] w-0.5 sm:left-6 sm:right-0 sm:top-[11px] sm:h-0.5 sm:w-auto ${
-                    complete ? "bg-brand-500" : "bg-slate-200"
+                  className={`absolute inset-y-0 left-[13px] w-0.5 sm:inset-y-auto sm:left-7 sm:right-0 sm:top-[13px] sm:h-0.5 sm:w-auto ${
+                    complete ? "bg-success" : "bg-slate-200"
                   }`}
                 />
               )}
               <span
-                className={`relative z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 sm:mb-3 ${
+                aria-hidden="true"
+                className={`relative z-10 grid size-7 shrink-0 place-items-center rounded-full border-2 sm:mb-2 ${
                   stopped
-                    ? "border-rose-600 bg-rose-600 text-white"
+                    ? presentation.tone === "danger" ? "border-rose-600 bg-rose-600 text-white" : "border-slate-500 bg-white text-slate-700"
                     : complete
-                      ? "border-brand-500 bg-brand-500 text-white"
+                      ? "border-success bg-success text-white"
                       : current
-                        ? "border-brand-500 bg-white text-brand-600"
+                        ? "border-brand-600 bg-white text-brand-700"
                         : "border-slate-300 bg-white text-slate-300"
                 }`}
               >
                 {stopped ? <CircleX size={13} /> : complete ? <Check size={13} /> : <Circle size={10} fill="currentColor" />}
               </span>
               <span className="min-w-0">
-                <span className={`block text-xs font-bold ${current ? "text-brand-700" : complete ? "text-slate-800" : "text-slate-400"}`}>
+                <span className={`block text-sm font-semibold ${current ? "text-brand-800" : "text-ink"}`}>
                   {step.title}
+                  {complete && <span className="sr-only"> completed</span>}
+                  {stopped && <span className="sr-only"> stopped</span>}
                 </span>
-                <span className="mt-0.5 block text-[11px] leading-4 text-slate-500">
+                <span className="mt-0.5 block text-xs leading-4 text-gray-600">
                   {step.description}
                 </span>
               </span>
@@ -94,11 +94,6 @@ export function RequestStatusTimeline({
           );
         })}
       </ol>
-
-      <div className="border-t border-slate-100 bg-slate-50 px-4 py-3 text-sm text-slate-700 sm:px-5">
-        <strong className="text-slate-900">Your next step:</strong>{" "}
-        {presentation.nextAction}
-      </div>
     </section>
   );
 }

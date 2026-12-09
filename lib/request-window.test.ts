@@ -41,10 +41,10 @@ describe("OT Request Window & Cutoff Boundaries", () => {
     expect(countdown.isPastFinalCutoff).toBe(false);
     expect(countdown.remainingMinutes).toBe(90);
     expect(countdown.remainingHours).toBe(1);
-    expect(countdown.formattedText).toContain("1 ชม. 30 นาที");
+    expect(countdown.formattedText).toContain("1 ชั่วโมง 30 นาที");
   });
 
-  it("identifies emergency/supplementary window between 15:30 and 16:00", () => {
+  it("keeps booking open between the planning cutoff and the closing time", () => {
     // 15:45 Bangkok time (08:45 UTC)
     const testDate = new Date("2026-09-08T08:45:00.000Z");
     const countdown = getOtCutoffCountdown(testDate);
@@ -52,7 +52,8 @@ describe("OT Request Window & Cutoff Boundaries", () => {
     expect(countdown.isBeforeCutoff).toBe(false);
     expect(countdown.isPastFinalCutoff).toBe(false);
     expect(countdown.remainingMinutes).toBe(15);
-    expect(countdown.formattedText).toContain("รอบเสริม/ฉุกเฉิน");
+    expect(countdown.formattedText).toContain("ปิดรับคำขอเวลา 16:00 น.");
+    expect(getOtCutoffCountdown(testDate, "en").formattedText).toContain("Booking closes at 16:00");
   });
 
   it("locks requests after final 16:00 cutoff", () => {

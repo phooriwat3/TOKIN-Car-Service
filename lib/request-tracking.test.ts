@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractManageToken } from "./request-tracking";
+import { extractManageToken, resolveRequestTrackingLink } from "./request-tracking";
 
 describe("extractManageToken", () => {
   const token = "secure-token-value-with-more-than-twenty-characters";
@@ -21,5 +21,19 @@ describe("extractManageToken", () => {
   it("rejects empty and malformed values", () => {
     expect(extractManageToken(" ")).toBeNull();
     expect(extractManageToken("not a secure link")).toBeNull();
+  });
+});
+
+describe("resolveRequestTrackingLink", () => {
+  it("opens a signed assignment link within this application", () => {
+    expect(resolveRequestTrackingLink("https://transport.example/request/assignment?token=secure%2Btoken"))
+      .toBe("/request/assignment?token=secure%2Btoken");
+  });
+
+  it("uses the management route for existing tracking links and direct tokens", () => {
+    const token = "secure-token-value-with-more-than-twenty-characters";
+    expect(resolveRequestTrackingLink(token)).toBe(`/request/manage?token=${token}`);
+    expect(resolveRequestTrackingLink(`/request/manage?token=${token}`)).toBe(`/request/manage?token=${token}`);
+    expect(resolveRequestTrackingLink("CSR-2026-000017")).toBeNull();
   });
 });

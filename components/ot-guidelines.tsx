@@ -48,7 +48,7 @@ const translations = {
       {
         no: "1",
         title: "กำหนดเวลาส่งคำขอ (Cut-off Time)",
-        body: "ระบบเปิดรับคำขอระหว่างเวลา 06:00 – 22:00 น. ส่งคำขอภายใน 15:30 น. เพื่อเข้าสู่รอบจัดรถปกติ โดยระบบปิดรับคำขอเวลา 16:00 น. เพื่อให้ทีมงานธุรการ (GA) จัดเตรียมจำนวนรถตู้และเส้นทางได้อย่างมีประสิทธิภาพ",
+        body: "ระบบเปิดรับคำขอเวลา 08:00–16:00 น. ส่งคำขอภายใน 15:30 น. เพื่อให้ฝ่ายธุรการ (GA) วางแผนจัดรถตู้และเส้นทางได้ทัน",
       },
       {
         no: "2",
@@ -71,9 +71,8 @@ const translations = {
         body: "รถตู้จะออกเดินทางตรงเวลา ณ จุดจอดรถโรงงาน โปรดมาถึงก่อนเวลาออกเดินทางอย่างน้อย 5 นาที พร้อมเตรียมรหัสพนักงาน 7 หลักเพื่อยืนยันตนกับพนักงานขับรถ",
       },
     ],
-    urgentTitle: "หมายเหตุสำหรับคำขอเร่งด่วน (หลัง 16:00 น.)",
-    urgentBody:
-      "คำขอที่ส่งหลังเวลา 16:00 น. จะถือเป็นคำขอเร่งด่วน (Emergency/Late Request) ซึ่งขึ้นอยู่กับจำนวนที่นั่งและเส้นทางรถที่ว่าง โปรดแจ้งหัวหน้างานและประสานงานกับฝ่ายธุรการ (GA) โดยตรง",
+    noticeTitle: "เมื่อระบบปิดรับคำขอ",
+    noticeBody: "ระบบปิดรับคำขอเวลา 16:00 น. หากต้องการความช่วยเหลือเรื่องการเดินทาง โปรดติดต่อฝ่ายธุรการ (GA)",
     contactTitle: "ติดต่อสอบถามหรือแจ้งปัญหา",
     contactBody: "Treebuppha Saraphan (SR.SPECIALIST - GA • Capacitor)",
     contactAction: "แชทติดต่อ GA ผ่าน MS Teams",
@@ -108,12 +107,12 @@ const translations = {
       {
         no: "1",
         title: "Daily Submission Cut-off",
-        body: "The service window is 06:00–22:00. Submit by 15:30 to enter standard route planning; requests close at 16:00. General Affairs (GA) then optimizes routes and allocates vehicles.",
+        body: "The booking window is 08:00–16:00. Submit by 15:30 so General Affairs (GA) can plan routes and allocate vehicles.",
       },
       {
         no: "2",
         title: "Tiger OpenSpace Work Synchronization",
-        body: "Employees must submit overtime requisitions in Tiger OpenSpace. You may submit this transport booking immediately without waiting for approval. GA will verify records with the Tiger OpenSpace report prior to dispatch.",
+        body: "Submit your overtime requisition in Tiger OpenSpace. You can request transport while the requisition is pending. GA verifies the approved record before dispatch.",
       },
       {
         no: "3",
@@ -131,9 +130,8 @@ const translations = {
         body: "Vans depart on schedule from the factory dispatch area. Please arrive 5 minutes prior to departure and be prepared to state your 7-digit Employee ID to the driver.",
       },
     ],
-    urgentTitle: "Late Requests (After 16:00)",
-    urgentBody:
-      "Submissions after 16:00 are treated as urgent requests subject to vehicle capacity. Please notify your supervisor and contact General Affairs (GA) directly.",
+    noticeTitle: "After the Booking Window Closes",
+    noticeBody: "The portal closes to OT bookings at 16:00. Contact General Affairs (GA) if you need help with transport.",
     contactTitle: "Need Assistance?",
     contactBody: "Treebuppha Saraphan (SR.SPECIALIST - GA • Capacitor)",
     contactAction: "Contact GA",
@@ -308,9 +306,9 @@ export function OtGuidelines() {
           <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-4 text-xs leading-relaxed text-amber-900">
             <p className="font-semibold text-amber-950 flex items-center gap-1.5">
               <AlertCircle size={14} className="text-amber-700 shrink-0" />
-              {t.urgentTitle}
+              {t.noticeTitle}
             </p>
-            <p className="mt-1.5 text-amber-900/90">{t.urgentBody}</p>
+            <p className="mt-1.5 text-amber-900/90">{t.noticeBody}</p>
           </div>
 
           <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-xs flex flex-col justify-between gap-3">
@@ -326,7 +324,7 @@ export function OtGuidelines() {
                 href="https://teams.microsoft.com/l/chat/0/0?users=Treebuppha.Saraphan@yageo.com"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 font-semibold text-[#464EB8] hover:text-[#3b429f] hover:underline"
+                className="inline-flex items-center gap-1.5 font-semibold text-brand-700 hover:text-brand-800 hover:underline"
               >
                 <MessageSquare size={13} aria-hidden="true" />
                 <span>{lang === "th" ? "แชทผ่าน MS Teams" : "Chat on MS Teams"}</span>

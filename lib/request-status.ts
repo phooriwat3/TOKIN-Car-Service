@@ -11,6 +11,21 @@ export type RequestStatusPresentation = {
   terminal: boolean;
 };
 
+export function confirmationDeliveryNextAction(
+  deliveryStatus: string | undefined,
+  requesterEmail: string,
+  requestNo: string,
+): string {
+  switch (deliveryStatus) {
+    case "queued":
+      return `Your Microsoft Teams confirmation message for ${requesterEmail} is queued. Open its secure link once it arrives.`;
+    case "sent":
+      return `Open the secure confirmation link in Microsoft Teams using your company account (${requesterEmail}).`;
+    default:
+      return `The confirmation message could not be sent. Contact GA with request number ${requestNo}.`;
+  }
+}
+
 export const requestJourneySteps = (requestType: RequestType) => [
   {
     title: "Request",
@@ -53,7 +68,7 @@ export function requestStatusPresentation(
       return {
         label: "Confirmation required",
         summary: "The request is saved but is waiting for your confirmation.",
-        nextAction: "Open the confirmation message sent to your company email or Teams.",
+        nextAction: "Open the confirmation message in Microsoft Teams.",
         currentStep: 0,
         tone: "warning",
         terminal: false,
@@ -89,14 +104,14 @@ export function requestStatusPresentation(
       return {
         label: "Approved — waiting for assignment",
         summary: "The request passed review and is now with GA for transport planning.",
-        nextAction: "Wait for the vehicle and driver assignment message.",
+        nextAction: "Wait for the transport assignment message.",
         currentStep: 2,
         tone: "success",
         terminal: false,
       };
     case "assigned":
       return {
-        label: "Vehicle and driver assigned",
+        label: "Vehicle assigned",
         summary: "GA has assigned transport for this request.",
         nextAction: "Review the assignment message and be ready at the meeting point.",
         currentStep: 3,

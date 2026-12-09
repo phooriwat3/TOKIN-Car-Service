@@ -3,11 +3,10 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, KeyRound, MailSearch, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, HelpCircle, Link2 } from "lucide-react";
 import { PublicFrame } from "@/components/public-request-form";
-import { Button, Input } from "@/components/ui";
-import { extractManageToken } from "@/lib/request-tracking";
-import { TransportBookingHero } from "@/components/transport-booking-ui";
+import { Button, Field, Input } from "@/components/ui";
+import { resolveRequestTrackingLink } from "@/lib/request-tracking";
 
 export default function PublicTrackRequest() {
   const router = useRouter();
@@ -16,100 +15,69 @@ export default function PublicTrackRequest() {
 
   const openRequest = (event: React.FormEvent) => {
     event.preventDefault();
-    const token = extractManageToken(secureLink);
-    if (!token) {
-      setError("Paste the complete secure management link from your company email or Teams message. A request number alone cannot open private details.");
+    const target = resolveRequestTrackingLink(secureLink);
+    if (!target) {
+      setError("Paste the complete request or assignment link from Microsoft Teams.");
       return;
     }
     setError("");
-    router.push(`/request/manage?token=${encodeURIComponent(token)}`);
+    router.push(target);
   };
 
   return (
-    <PublicFrame>
-      <div className="mx-auto max-w-5xl space-y-5">
-        <TransportBookingHero
-          eyebrow="TOKIN employee transport"
-          title="Track your booking"
-          description="Use the secure link from your latest company email or Teams message to see live progress and available actions."
-          serviceLabel="Request tracking"
-          origin="Company email or Teams"
-          destination="Live request details"
-          date="Secure access"
-          time="Available anytime"
-        />
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(260px,0.75fr)]">
-        <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-card">
-          <div className="border-b border-slate-200 bg-slate-50 px-5 py-5 sm:px-7">
-            <div className="flex items-start gap-4">
-              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-600">
-                <MailSearch size={23} aria-hidden="true" />
-              </span>
-              <div>
-                <p className="text-xs font-bold uppercase tracking-[0.16em] text-brand-600">
-                  Secure ticket access
-                </p>
-                <h2 className="mt-1 text-xl font-bold text-slate-900">Open your transport request</h2>
-                <p className="mt-1 text-sm leading-6 text-slate-600">
-                  View the current status, next action, and editable request details.
-                </p>
-              </div>
-            </div>
-          </div>
+    <PublicFrame employeeWorkspace>
+      <div className="mx-auto max-w-5xl py-0 md:py-6">
+        <Link href="/request" className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-brand-700 hover:underline">
+          <ArrowLeft size={16} aria-hidden="true" /> All transport services
+        </Link>
+        <h1 className="mt-1 text-[30px] font-bold leading-tight tracking-tight text-ink md:text-[36px]">Track your booking</h1>
+        <p className="mt-2 text-[15px] leading-relaxed text-gray-600">
+          See your current status, next step, and any confirmed vehicle and driver details.
+        </p>
 
-          <form onSubmit={openRequest} className="px-5 py-6 sm:px-7">
-            <label htmlFor="secure-request-link" className="text-sm font-bold text-slate-900">
-              Secure management link
-            </label>
-            <p id="secure-link-help" className="mt-1 text-xs leading-5 text-slate-500">
-              Copy the complete link from the confirmation, approval-status, or assignment message sent to your company account.
-            </p>
-            <div className="mt-3 flex flex-col gap-3 sm:flex-row">
+        <div className="mt-5 grid items-start gap-5 md:mt-7 md:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] md:gap-8">
+          <form onSubmit={openRequest} className="min-w-0 space-y-3 rounded-xl border border-line px-4 py-4 sm:p-5">
+            <Field label="Secure management link" icon={<Link2 size={18} />}>
               <Input
                 id="secure-request-link"
                 value={secureLink}
-                onChange={(event) => setSecureLink(event.target.value)}
+                onChange={(event) => {
+                  setSecureLink(event.target.value);
+                  if (error) setError("");
+                }}
                 placeholder="Paste secure link here"
+                inputMode="url"
                 autoComplete="off"
+                autoCapitalize="none"
                 spellCheck={false}
-                aria-describedby="secure-link-help"
+                aria-describedby={error ? "secure-link-help secure-link-error" : "secure-link-help"}
                 aria-invalid={Boolean(error)}
-                className="min-w-0 flex-1"
               />
-              <Button type="submit" className="shrink-0 sm:min-w-36">
-                Open request <ArrowRight size={16} aria-hidden="true" />
-              </Button>
-            </div>
+            </Field>
+            <p id="secure-link-help" className="text-sm leading-snug text-gray-600">Copy the full request or assignment link from Microsoft Teams.</p>
             {error && (
-              <p role="alert" className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-800">
+              <p id="secure-link-error" role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">
                 {error}
               </p>
             )}
-            <div className="mt-5 flex gap-3 rounded-lg border border-blue-100 bg-blue-50 p-4 text-sm text-blue-950">
-              <ShieldCheck className="mt-0.5 shrink-0" size={18} aria-hidden="true" />
-              <p>
-                The secure link protects employee and trip information. Request numbers are safe to share with GA, but cannot be used alone to access a request.
-              </p>
-            </div>
+            <Button type="submit" size="lg" className="min-h-12">
+              Open request <ArrowRight size={16} aria-hidden="true" />
+            </Button>
           </form>
-        </section>
 
-        <aside className="rounded-xl border border-slate-200 bg-white p-5 shadow-card sm:p-6">
-          <KeyRound className="text-brand-600" size={24} aria-hidden="true" />
-          <h2 className="mt-4 text-lg font-bold text-slate-900">Cannot find your link?</h2>
-          <ol className="mt-3 space-y-3 text-sm leading-6 text-slate-600">
-            <li><strong className="text-slate-800">1.</strong> Search your company email and Teams for your request number.</li>
-            <li><strong className="text-slate-800">2.</strong> Open the newest TOKIN Transport message.</li>
-            <li><strong className="text-slate-800">3.</strong> Use its View or Manage request button.</li>
-          </ol>
-          <p className="mt-5 border-t border-slate-100 pt-4 text-xs leading-5 text-slate-500">
-            If the link expired or the message was not delivered, contact GA and provide your request number. Never send the secure link to another person.
-          </p>
-          <Link href="/request" className="mt-5 inline-flex items-center gap-1.5 text-sm font-bold text-brand-600 hover:text-brand-700">
-            Create a new request <ArrowRight size={15} aria-hidden="true" />
-          </Link>
-        </aside>
-      </div>
+          <aside className="flex items-start gap-2.5 rounded-xl bg-canvas p-4 sm:p-5">
+            <HelpCircle size={20} className="mt-0.5 shrink-0 text-brand-700" aria-hidden="true" />
+            <div>
+              <h2 className="text-sm font-bold text-ink">Cannot find your link?</h2>
+              <p className="mt-1 text-sm leading-5 text-gray-600">
+                Search Teams for your request number. If the link has expired, share the request number with GA and keep the secure link private.
+              </p>
+              <Link href="/request/help?from=%2Frequest%2Ftrack" className="mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-brand-700 hover:underline">
+                Get booking help
+              </Link>
+            </div>
+          </aside>
+        </div>
       </div>
     </PublicFrame>
   );

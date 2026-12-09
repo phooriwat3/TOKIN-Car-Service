@@ -112,7 +112,7 @@ export default function PublicConfirmRequest({
               This verified link is your secure way to view status, edit trip
               details, or cancel the request when the workflow permits.
             </p>
-            <p className="mt-4 rounded-lg border border-blue-100 bg-blue-50 px-3.5 py-3 text-xs text-blue-900">
+            <p className="mt-4 rounded-lg border border-line bg-surface-2 px-3.5 py-3 text-xs text-ink">
               Do not forward the management link. It provides access to your request.
             </p></>}
           </DigitalTransportTicket>
@@ -125,14 +125,9 @@ export default function PublicConfirmRequest({
     <PublicFrame>
       <div className="mx-auto max-w-4xl space-y-5">
         <TransportBookingHero
-          eyebrow="TOKIN employee transport"
           title="Confirm your booking"
           description="Verify that you created this request, then send it into the company approval or OT verification workflow."
           serviceLabel="Secure confirmation"
-          origin="Submitted request"
-          destination="Approval queue"
-          date="One-click verification"
-          time="Secure company link"
         />
         <BookingJourney
           activeStep={2}
@@ -149,20 +144,20 @@ export default function PublicConfirmRequest({
           </div>
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-brand">
-              Email verification
+              Teams verification
             </p>
-            <h1 className="mt-1 text-2xl font-bold text-ink">
-              Confirm your transport request
-            </h1>
+            <h2 className="mt-1 text-lg font-semibold text-ink">
+              Request confirmation
+            </h2>
           </div>
         </div>
         <p className="mt-5 text-sm leading-6 text-slate-600">
           Confirm only if you submitted this request. The request will enter
           the appropriate approval or OT verification queue after confirmation.
         </p>
-        <div className="mt-5 flex gap-3 rounded-lg border border-blue-100 bg-blue-50 p-4 text-sm text-blue-900">
+        <div className="mt-5 flex gap-3 rounded-lg border border-line bg-surface-2 p-4 text-sm text-ink">
           <ShieldCheck className="mt-0.5 shrink-0" size={18} />
-          <span>This link verifies access to the company email or Teams message that received it.</span>
+          <span>Keep this confirmation link in your Microsoft Teams chat.</span>
         </div>
         {error && (
           <div role="alert" className="mt-5 rounded-lg border border-danger/20 bg-danger-light p-4 text-sm text-danger">

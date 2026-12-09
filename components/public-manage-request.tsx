@@ -1,16 +1,17 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
   Loader2,
   RefreshCw,
   XCircle,
   Clock3,
 } from "lucide-react";
 import {
-  Badge,
   Button,
   Card,
   Field,
@@ -27,6 +28,7 @@ import { overtimeDuration } from "@/lib/overtime";
 import { PublicHeader, PublicFooter } from "@/components/brand";
 import type { BookingStatus, OvertimeEmployee, RequestType } from "@/lib/types";
 import { RequestStatusTimeline } from "@/components/request-status-timeline";
+import { EmployeeTripOverview } from "@/components/employee-trip-overview";
 import { TransportBookingHero } from "@/components/transport-booking-ui";
 
 type ManagedRequest = {
@@ -371,67 +373,79 @@ export default function PublicManageRequest({
   };
 
   return (
-    <main className="flex min-h-screen flex-col bg-[radial-gradient(circle_at_top_right,rgba(218,234,249,0.65),transparent_34%),var(--canvas)]">
-      <PublicHeader context="Request management" />
+    <main className="flex min-h-screen flex-col bg-white">
+      <PublicHeader context="Request management" employeeWorkspace currentPath="/request/track" />
 
-      <div className="mx-auto flex-1 max-w-[1080px] p-4 py-6 sm:p-6 sm:py-8">
+      <div className="mx-auto w-full min-w-0 max-w-[1200px] flex-1 px-4 py-5 sm:px-6 sm:py-7">
         {state === "loading" && (
-          <Card className="mx-auto max-w-xl p-8 text-center">
+          <Card className="mx-auto max-w-xl p-8 text-center" role="status">
             <Loader2 className="mx-auto h-10 w-10 animate-spin text-brand" />
             <p className="mt-4 font-semibold">Loading request...</p>
           </Card>
         )}
 
         {state === "error" && (
-          <Card className="mx-auto max-w-xl p-8 text-center">
+          <Card className="mx-auto max-w-xl p-5 text-center sm:p-8" role="alert">
             <XCircle className="mx-auto h-12 w-12 text-red-600" />
             <h1 className="mt-4 text-2xl font-bold">
               Request link unavailable
             </h1>
             <p className="mt-2 text-sm text-gray-600">{message}</p>
-            <Button className="mt-6" onClick={() => token && load()}>
-              Try again
-            </Button>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              {token && <Button type="button" variant="secondary" size="lg" onClick={() => load()}>Try again</Button>}
+              <Link href="/request/track" className="inline-flex min-h-11 items-center rounded-md bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700">
+                Open a different link
+              </Link>
+            </div>
           </Card>
         )}
 
         {request && state !== "loading" && state !== "error" && (
           <form onSubmit={save} className="space-y-5">
             <TransportBookingHero
-              eyebrow={`${request.requestNo} · Revision ${request.revisionNo}`}
-              title="Manage your transport booking"
-              description="Review live status and update trip details while the workflow permits."
-              serviceLabel={request.requestType === "overtime" ? "Overtime transport" : "Off-site business"}
-              origin={request.requestType === "overtime" ? "TOKIN Thailand" : request.pickupLocation}
-              destination={request.requestType === "overtime" ? request.overtimeEmployees[0]?.busStop || request.destination : request.destination}
-              date={request.usingDate}
-              time={`${request.startTime} – ${request.endTime}`}
+              title="Track your transport request"
+              description="Review the current stage and any actions available for this request."
+              serviceLabel={`${request.requestNo} · ${request.requestType === "overtime" ? "Overtime transport" : "Off-site booking"} · Revision ${request.revisionNo}`}
               action={
-                <div className="flex flex-col items-end gap-2">
-                <Badge status={request.status}>
-                  {statusText[request.status] ?? request.status}
-                </Badge>
                 <a
                   href="/request"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm transition hover:border-brand-300 hover:bg-slate-50 hover:text-brand-600"
+                  className="inline-flex min-h-11 items-center rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:border-brand-300 hover:bg-slate-50"
                 >
                   + New request
                 </a>
-              </div>
               }
             />
 
-            <RequestStatusTimeline
-              status={request.status}
-              requestType={request.requestType}
-            />
+            <div className="grid items-start gap-3 sm:gap-5 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+              <RequestStatusTimeline
+                status={request.status}
+                requestType={request.requestType}
+              />
+              <EmployeeTripOverview
+                service={request.requestType === "overtime" ? "Overtime transport" : "Off-site booking"}
+                pickup={request.requestType === "overtime" ? "TOKIN Thailand" : request.pickupLocation}
+                destination={request.requestType === "overtime" ? request.overtimeEmployees[0]?.busStop || request.destination : request.destination}
+                date={request.usingDate}
+                startTime={request.requestType === "overtime" && request.overtimeEmployees[0]?.employeeId ? request.overtimeEmployees[0].workStart : request.startTime}
+                endTime={request.requestType === "overtime" && request.overtimeEmployees[0]?.employeeId ? request.overtimeEmployees[0].workEnd : request.endTime}
+              />
+            </div>
+
+            {["assigned", "scheduled", "in_progress"].includes(request.status) && (
+              <section aria-label="Vehicle and driver" className="rounded-lg border border-line bg-white p-4">
+                <h2 className="text-sm font-semibold text-ink">Vehicle and driver</h2>
+                <p className="mt-1 text-sm leading-5 text-slate-600">
+                  Open the assignment link in Microsoft Teams for the vehicle, driver, and confirmed pickup details. If the message hasn’t arrived, contact GA with your request number.
+                </p>
+              </section>
+            )}
 
             {request.rejectReason && (
               <Card className="border-l-4 border-l-amber-500 p-5">
                 <div className="flex gap-3">
                   <AlertTriangle className="mt-0.5 h-5 w-5 text-amber-600" />
                   <div>
-                    <h2 className="font-bold">Change requested</h2>
+                    <h2 className="font-semibold">{request.status === "rejected" ? "Decision reason" : "Change requested"}</h2>
                     <p className="mt-1 text-sm text-gray-600">
                       {request.rejectReason}
                     </p>
@@ -466,6 +480,12 @@ export default function PublicManageRequest({
               </p>
             )}
 
+            <details open={request.status === "changes_requested" || undefined} className="group rounded-xl border border-line bg-white">
+              <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 rounded-xl px-4 py-3 text-sm font-bold text-ink hover:bg-canvas [&::-webkit-details-marker]:hidden">
+                {permissions.canEdit ? "View or edit request details" : "View request details"}
+                <ChevronDown size={19} className="shrink-0 text-brand transition-transform group-open:rotate-180" aria-hidden="true" />
+              </summary>
+              <div className="border-t border-line p-3 sm:p-5">
             {request.requestType === "overtime" ? (
               <div className="space-y-5">
                 {!otWindowOpen && permissions.canEdit && (
@@ -476,7 +496,7 @@ export default function PublicManageRequest({
                 )}
 
                 <section className="rounded-lg border border-line bg-white">
-                  <div className="border-b border-line bg-[#f7f8fa] px-5 py-4 sm:px-6">
+                  <div className="border-b border-line bg-surface-2 px-5 py-4 sm:px-6">
                     <h2 className="font-semibold text-ink">
                       Employee information
                     </h2>
@@ -567,7 +587,7 @@ export default function PublicManageRequest({
                 </section>
 
                 <section className="rounded-lg border border-line bg-white">
-                  <div className="border-b border-line bg-[#f7f8fa] px-5 py-4 sm:px-6">
+                  <div className="border-b border-line bg-surface-2 px-5 py-4 sm:px-6">
                     <h2 className="font-semibold text-ink">
                       OT and transportation details
                     </h2>
@@ -636,7 +656,7 @@ export default function PublicManageRequest({
                         />
                       </Field>
                     </div>
-                    <div className="flex items-center justify-between border-y border-line bg-[#fafbfc] px-3.5 py-3 text-sm">
+                    <div className="flex items-center justify-between border-y border-line bg-surface-2 px-3.5 py-3 text-sm">
                       <span className="text-gray-600">
                         Calculated OT duration
                       </span>
@@ -1009,12 +1029,14 @@ export default function PublicManageRequest({
                 </div>
               </div>
             )}
+              </div>
+            </details>
           </form>
         )}
       </div>
 
       {request && request.requestType === "overtime" && <></>}
-      <PublicFooter />
+      <PublicFooter employeeWorkspace />
     </main>
   );
 }

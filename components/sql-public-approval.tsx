@@ -16,7 +16,6 @@ type Approval = {
   destination: string;
   purpose: string;
   passengerCount: number;
-  isUrgent: boolean;
 };
 
 const readError = (body: { title?: string; error?: string; errors?: Record<string, string[]> }) =>
@@ -96,7 +95,6 @@ export default function SqlPublicApproval({ token }: { token?: string }) {
             <Detail label="Pickup" value={approval.pickupLocation} />
             <Detail label="Destination" value={approval.destination} />
             <Detail label="Passengers" value={String(approval.passengerCount)} />
-            <Detail label="Priority" value={approval.isUrgent ? "Urgent" : "Normal"} />
             <div className="sm:col-span-2"><Detail label="Purpose" value={approval.purpose} /></div>
           </div>
           <div className="mt-5">

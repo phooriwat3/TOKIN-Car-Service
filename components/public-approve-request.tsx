@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { AlertTriangle, CheckCircle2, Loader2, Zap } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Loader2 } from "lucide-react";
 import { Badge, Button, Card, Field, Textarea } from "@/components/ui";
 import { BrandLogo } from "@/components/brand";
 import { approverPositionLabel, getApproverBadgeClass } from "@/lib/business";
@@ -13,8 +13,6 @@ type ApprovalRequest = {
   status: string;
   revisionNo: number;
   requestType: string;
-  urgent?: boolean;
-  urgentReason?: string;
   requester: {
     name: string;
     email: string;
@@ -226,25 +224,6 @@ export default function PublicApproveRequest({
 
   return (
     <Page>
-      {/* Urgent Priority Banner */}
-      {request.urgent && (
-        <div className="mb-5 rounded-xl border border-red-300 bg-red-50 p-4 text-red-950 shadow-xs">
-          <div className="flex items-start gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-red-100 text-red-700">
-              <Zap className="h-5 w-5 fill-red-600 text-red-600" />
-            </div>
-            <div>
-              <p className="font-bold uppercase tracking-wider text-xs text-red-800">
-                Priority Review Required · Urgent Trip
-              </p>
-              <p className="mt-1 text-sm font-semibold text-red-950">
-                {request.urgentReason || "Requester flagged this trip as high urgency. Immediate decision requested."}
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
-
       <DigitalTransportTicket
         requestNo={request.requestNo}
         serviceLabel={request.requestType === "overtime" ? "Overtime transport approval" : "Off-site transport approval"}
@@ -386,7 +365,7 @@ export default function PublicApproveRequest({
 
 function Page({ children }: { children: ReactNode }) {
   return (
-    <main className="min-h-screen border-t-4 border-t-brand-900 bg-[radial-gradient(circle_at_top_right,rgba(218,234,249,0.72),transparent_34%),var(--canvas)] px-4 py-6 text-ink sm:py-10">
+    <main className="min-h-screen bg-canvas px-4 py-6 text-ink sm:py-10">
       <div className="mx-auto max-w-3xl">
         <div className="mb-6 flex items-center gap-3">
           <div className="flex h-11 items-center rounded-lg border border-slate-200 bg-white px-2 shadow-xs">

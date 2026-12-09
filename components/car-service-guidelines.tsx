@@ -49,7 +49,7 @@ const translations = {
       {
         no: "1",
         title: "การส่งคำขอล่วงหน้า (Advance Requisition)",
-        body: "กรุณาส่งคำขอล่วงหน้าอย่างน้อย 24 ชั่วโมง (หรือ 1 วันทำการก่อนการเดินทาง) เพื่อให้ทีมงานธุรการ (GA) ตรวจสอบความพร้อมของรถยนต์และจัดตารางพนักงานขับรถได้อย่างมีประสิทธิภาพ",
+        body: "ควรส่งคำขอล่วงหน้าอย่างน้อย 24 ชั่วโมง (หรือ 1 วันทำการก่อนการเดินทาง) เพื่อให้ฝ่ายธุรการ (GA) จัดรถและคนขับได้ คำขอเดินทางในวันเดียวกันใช้ขั้นตอนอนุมัติตามปกติและขึ้นอยู่กับความพร้อมของรถและคนขับ",
       },
       {
         no: "2",
@@ -73,9 +73,8 @@ const translations = {
         body: "หากมีการเลื่อนเวลาหรือยกเลิกการเดินทาง กรุณากดยกเลิกผ่านลิงก์จัดการคำขอ (Manage Link) หรือแจ้งฝ่ายธุรการ (GA) ล่วงหน้าอย่างน้อย 2 ชั่วโมง เพื่อคืนตารางงานของคนขับรถ",
       },
     ],
-    urgentTitle: "กรณีเดินทางเร่งด่วน / ฉุกเฉิน (Urgent Booking)",
-    urgentBody:
-      "กรณีมีภารกิจด่วนที่ไม่สามารถส่งคำขอล่วงหน้า 24 ชม. ได้ หลังจากยื่นคำขอในระบบแล้ว โปรดติดต่อประสานงานกับผู้จัดการแผนกเพื่อกดอนุมัติ และโทรแจ้งฝ่ายธุรการ (GA) ทันที",
+    noticeTitle: "การจองสำหรับการเดินทางในวันเดียวกัน",
+    noticeBody: "ส่งคำขอในระบบและติดตามสถานะจากลิงก์ของคุณ การจัดรถจะเริ่มหลังจากผู้อนุมัติของแผนกอนุมัติคำขอ",
     contactTitle: "ติดต่อฝ่ายธุรการและยานพาหนะ",
     contactBody: "Treebuppha Saraphan (SR.SPECIALIST - GA • Capacitor)",
     contactAction: "แชทติดต่อ GA ผ่าน MS Teams",
@@ -92,12 +91,12 @@ const translations = {
       {
         label: "Standard Planning",
         value: "24 Hours",
-        note: "Urgent and same-day requests are also allowed",
+        note: "Same-day requests are accepted",
       },
       {
         label: "Approval Requirement",
         value: "Department Approver",
-        note: "Manager email approval required before dispatch",
+        note: "Manager approval in Teams required before dispatch",
       },
       {
         label: "Vehicle & Driver",
@@ -110,12 +109,12 @@ const translations = {
       {
         no: "1",
         title: "Advance Requisition Window",
-        body: "For standard planning, submit at least 24 hours (1 working day) before travel. Urgent and same-day requests are allowed when a business need arises; provide the reason and note that assignment remains subject to approver and GA availability.",
+        body: "Submit at least 24 hours (1 working day) before travel where possible. Same-day requests follow the usual approval process and depend on vehicle and driver availability.",
       },
       {
         no: "2",
         title: "Department Manager Approval",
-        body: "Select your designated Department Approver. An approval notification will be automatically emailed to them. Vehicle and driver assignment proceeds only after manager approval is confirmed.",
+        body: "Select your designated Department Approver. An approval notification will be sent to them in Microsoft Teams. Vehicle and driver assignment proceeds only after manager approval is confirmed.",
       },
       {
         no: "3",
@@ -133,9 +132,8 @@ const translations = {
         body: "Before approval, use your Manage Link to cancel. After approval or driver assignment, contact GA at least 2 hours in advance so GA can release the schedule and withdraw the LINE dispatch.",
       },
     ],
-    urgentTitle: "Urgent / Same-day Requests",
-    urgentBody:
-      "For urgent trips where 24-hour advance notice is not feasible, please follow up with your Department Approver for immediate email approval and notify GA Transport directly.",
+    noticeTitle: "Same-day Requests",
+    noticeBody: "Submit your request in the portal and use your link to track it. GA can assign transport after the department approver approves the request.",
     contactTitle: "Need Assistance?",
     contactBody: "Treebuppha Saraphan (SR.SPECIALIST - GA • Capacitor)",
     contactAction: "Contact GA",
@@ -214,19 +212,19 @@ export function CarServiceGuidelines() {
 
       {/* Main Body */}
       <div className="p-6 sm:p-8 space-y-6">
-        <div className="rounded-xl border border-blue-200 bg-blue-50 p-4">
+        <div className="rounded-xl border border-line bg-surface-2 p-4">
           <div className="flex gap-3">
-            <AlertCircle className="mt-0.5 shrink-0 text-blue-700" size={18} />
+            <AlertCircle className="mt-0.5 shrink-0 text-brand-700" size={18} />
             <div>
-              <p className="font-bold text-blue-950">
+              <p className="font-bold text-ink">
                 {lang === "th"
                   ? "ก่อนส่งคำขอ Off-site Business Transport"
                   : "Before you request Off-site Business Transport"}
               </p>
-              <p className="mt-1 text-sm leading-6 text-blue-900">
+              <p className="mt-1 text-sm leading-6 text-ink">
                 {lang === "th"
-                  ? "วางแผนล่วงหน้า 24 ชั่วโมงเมื่อทำได้ หรือส่งคำขอเร่งด่วนพร้อมเหตุผลและเลือกผู้อนุมัติของแผนก"
-                  : "Plan 24 hours ahead when possible, or submit an urgent request with a reason and the correct Department Approver."}
+                  ? "วางแผนล่วงหน้า 24 ชั่วโมงเมื่อทำได้ และเลือกผู้อนุมัติของแผนกให้ถูกต้อง"
+                  : "Plan 24 hours ahead when possible and select the correct Department Approver."}
               </p>
             </div>
           </div>
@@ -310,9 +308,9 @@ export function CarServiceGuidelines() {
           <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-4 text-xs leading-relaxed text-amber-900">
             <p className="font-semibold text-amber-950 flex items-center gap-1.5">
               <AlertCircle size={14} className="text-amber-700 shrink-0" />
-              {t.urgentTitle}
+              {t.noticeTitle}
             </p>
-            <p className="mt-1.5 text-amber-900/90">{t.urgentBody}</p>
+            <p className="mt-1.5 text-amber-900/90">{t.noticeBody}</p>
           </div>
 
           <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-xs flex flex-col justify-between gap-3">
@@ -328,7 +326,7 @@ export function CarServiceGuidelines() {
                 href="https://teams.microsoft.com/l/chat/0/0?users=Treebuppha.Saraphan@yageo.com"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 font-semibold text-[#464EB8] hover:text-[#3b429f] hover:underline"
+                className="inline-flex items-center gap-1.5 font-semibold text-brand-700 hover:text-brand-800 hover:underline"
               >
                 <MessageSquare size={13} aria-hidden="true" />
                 <span>{lang === "th" ? "แชทผ่าน MS Teams" : "Chat on MS Teams"}</span>

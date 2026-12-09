@@ -4,85 +4,30 @@ import Link from "next/link";
 import { MessageSquare, PhoneCall } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export function TokinIconSvg({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 160 48"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      className={cn("h-full w-auto select-none", className)}
-      shapeRendering="geometricPrecision"
-      textRendering="geometricPrecision"
-    >
-      {/* Red Brand Accent Mark */}
-      <path
-        d="M6 10C6 7.79086 7.79086 6 10 6H34C36.2091 6 38 7.79086 38 10V38C38 40.2091 36.2091 42 34 42H10C7.79086 42 6 40.2091 6 38V10Z"
-        fill="url(#tokin_red_gradient)"
-      />
-      {/* Dynamic Chevron Icon within Mark */}
-      <path
-        d="M16 16L24 24L16 32M24 24H14"
-        stroke="white"
-        strokeWidth="3.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      {/* TOKIN Vector Typography */}
-      <text
-        x="48"
-        y="33"
-        fill="#0F172A"
-        fontSize="24"
-        fontWeight="800"
-        fontFamily="Inter, system-ui, -apple-system, sans-serif"
-        letterSpacing="-0.03em"
-      >
-        TOKIN
-      </text>
-
-      <defs>
-        <linearGradient
-          id="tokin_red_gradient"
-          x1="6"
-          y1="6"
-          x2="38"
-          y2="42"
-          gradientUnits="userSpaceOnUse"
-        >
-          <stop stopColor="#DC2626" />
-          <stop offset="1" stopColor="#B91C1C" />
-        </linearGradient>
-      </defs>
-    </svg>
-  );
-}
+const BRAND_LOGO_SRC = "/tokin-blue.png";
 
 export function BrandLogo({
   className,
   compact = false,
+  collapsed = false,
 }: {
   className?: string;
   compact?: boolean;
+  collapsed?: boolean;
 }) {
+  const size = collapsed
+    ? "h-8 w-[52px]"
+    : compact
+      ? "h-8 w-[104px] sm:h-9 sm:w-28"
+      : "h-11 w-28 sm:h-12 sm:w-32";
+
   return (
-    <span
-      className={cn(
-        "inline-flex shrink-0 items-center justify-start",
-        compact ? "h-8 sm:h-9" : "h-11 sm:h-12",
-        className,
-      )}
-      aria-label="TOKIN Corporation"
-    >
-      <picture className="h-full w-auto flex shrink-0 items-center">
-        <img
-          src="/tokin-logo-clear.png"
-          alt="TOKIN - a YAGEO company"
-          className="h-full w-auto max-h-full max-w-none select-none object-contain"
-          onError={(e) => {
-            e.currentTarget.style.display = "none";
-          }}
-        />
-      </picture>
+    <span className={cn("inline-flex shrink-0 items-center", size, className)}>
+      <img
+        src={BRAND_LOGO_SRC}
+        alt="YAGEO Tokin"
+        className={cn("h-full w-full select-none object-contain", !collapsed && "object-left")}
+      />
     </span>
   );
 }
@@ -90,54 +35,62 @@ export function BrandLogo({
 export function PublicHeader({
   context,
   action,
+  employeeWorkspace = false,
+  currentPath,
 }: {
   context: string;
   action?: React.ReactNode;
+  employeeWorkspace?: boolean;
+  currentPath?: string;
 }) {
   return (
-    <header className="border-b border-slate-200/80 border-t-4 border-t-brand-900 bg-white px-4 shadow-sm sm:px-6">
-      <div className="mx-auto flex h-16 min-w-0 max-w-[1080px] items-center justify-between gap-3">
+    <header className="border-b border-slate-200 bg-white px-4 sm:px-6">
+      <div className={cn("mx-auto flex h-14 min-w-0 items-center justify-between gap-3", employeeWorkspace ? "max-w-[1152px] md:h-16" : "max-w-[1080px]")}>
         <Link
           href="/request"
           className="flex min-w-0 items-center gap-3 sm:gap-4 transition-opacity hover:opacity-90"
           aria-label="TOKIN Transport home"
         >
-          <BrandLogo />
+          <BrandLogo compact />
           <span className="hidden h-7 w-px bg-slate-200 sm:block" />
           <span className="min-w-0">
             <span className="block truncate text-sm font-bold leading-tight text-slate-900">
               TOKIN Transport
             </span>
-            <span className="mt-0.5 hidden truncate text-xs font-medium text-slate-500 sm:block">
+            <span className="mt-0.5 hidden truncate text-xs text-slate-600 sm:block">
               {context}
             </span>
           </span>
         </Link>
-        {action && (
-          <div className="flex shrink-0 items-center justify-end gap-2">
-            {action}
-          </div>
-        )}
+        <div className="flex shrink-0 items-center justify-end gap-3 sm:gap-5">
+          {employeeWorkspace && (
+            <nav aria-label="Employee navigation" className="hidden items-center gap-5 md:flex">
+              <Link href="/request" aria-current={currentPath === "/request" ? "page" : undefined} className="inline-flex min-h-11 items-center text-sm font-semibold text-ink hover:text-brand aria-[current=page]:text-brand">Services</Link>
+              <Link href="/request/track" aria-current={currentPath === "/request/track" ? "page" : undefined} className="inline-flex min-h-11 items-center text-sm font-semibold text-ink hover:text-brand aria-[current=page]:text-brand">Track a trip</Link>
+            </nav>
+          )}
+          {action}
+        </div>
       </div>
     </header>
   );
 }
 
-export function PublicFooter() {
+export function PublicFooter({ employeeWorkspace = false }: { employeeWorkspace?: boolean } = {}) {
   return (
     <footer className="mt-auto border-t border-slate-200/80 bg-white px-4 py-6 sm:px-6">
-      <div className="mx-auto flex max-w-[1080px] flex-col items-center justify-between gap-4 text-center sm:flex-row sm:text-left">
+      <div className={cn("mx-auto flex flex-col items-start justify-between gap-3 text-left lg:flex-row lg:items-center", employeeWorkspace ? "max-w-[1152px]" : "max-w-[1080px]")}>
         <div>
           <p className="text-xs font-semibold text-slate-700">
             © 2026 TOKIN Electronics (Thailand) Co., Ltd.
           </p>
           <p className="mt-0.5 text-[11px] text-slate-500">
-            Internal Operations — Employee Transport & Fleet Management System
+            Employee transport and fleet management
           </p>
         </div>
         <nav
           aria-label="Footer navigation"
-          className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs font-medium text-slate-600"
+          className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-medium text-slate-600 [&>span]:hidden"
         >
           <Link href="/request/track" className="transition hover:text-brand">
             Track Request

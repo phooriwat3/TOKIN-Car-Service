@@ -1,0 +1,3 @@
+.fields :is(input:not([type="checkbox"], [type="radio"], [type="hidden"]), select, textarea) {
+  scroll-margin-bottom: 80px;
+}

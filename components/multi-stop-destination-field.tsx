@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { MapPin, Plus, Trash2 } from "lucide-react";
 import { Button, Field, Input } from "@/components/ui";
 import { destinationStops } from "@/lib/route-stops";
 
@@ -11,10 +11,14 @@ export function MultiStopDestinationField({
   value,
   onChange,
   disabled = false,
+  guided = false,
+  error,
 }: {
   value: string;
-  onChange: (value: string) => void;
+  onChange: (value: string, draftStops: string[]) => void;
   disabled?: boolean;
+  guided?: boolean;
+  error?: string;
 }) {
   const [fields, setFields] = useState(() => {
     const stops = destinationStops(value);
@@ -32,17 +36,18 @@ export function MultiStopDestinationField({
     const next = [...fields];
     next[index] = nextValue;
     setFields(next);
-    onChange(next.map((stop) => stop.trim()).filter(Boolean).join(" → "));
+    onChange(next.map((stop) => stop.trim()).filter(Boolean).join(" → "), next);
   };
 
   const remove = (index: number) => {
     const next = fields.filter((_, itemIndex) => itemIndex !== index);
     setFields(next.length ? next : [""]);
-    onChange(next.map((stop) => stop.trim()).filter(Boolean).join(" → "));
+    onChange(next.map((stop) => stop.trim()).filter(Boolean).join(" → "), next);
   };
 
   return (
-    <Field label="Destination stops">
+    <fieldset className="min-w-0">
+      <legend className="mb-1 text-sm font-semibold text-ink">Destination stops</legend>
       <div className="space-y-3">
         <div className="relative space-y-2.5">
           {fields.map((stop, index) => {
@@ -53,15 +58,18 @@ export function MultiStopDestinationField({
             return (
               <div className="flex items-center gap-2.5" key={index}>
                 {/* Step sequence badge */}
-                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-600 border border-slate-200">
+                <div aria-hidden="true" className={guided ? "hidden" : "flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-600 border border-slate-200"}>
                   {index + 1}
                 </div>
 
-                <div className="relative flex-1">
+                <div className="min-w-0 flex-1">
+                  <Field label={fields.length === 1 ? "Destination" : `Destination stop ${index + 1}`} icon={guided ? <MapPin size={18} /> : undefined}>
                   <Input
                     id={index === 0 ? "destination" : `destination-stop-${index + 1}`}
                     required={index === 0}
                     disabled={disabled}
+                    aria-invalid={isFirst && error ? true : undefined}
+                    aria-describedby={isFirst && error ? "destination-error" : undefined}
                     placeholder={
                       isFirst
                         ? fields.length > 1
@@ -74,6 +82,7 @@ export function MultiStopDestinationField({
                     value={stop}
                     onChange={(event) => update(index, event.target.value)}
                   />
+                  </Field>
                 </div>
 
                 {fields.length > 1 && (
@@ -93,10 +102,11 @@ export function MultiStopDestinationField({
             );
           })}
         </div>
+        {error && <p id="destination-error" className="text-sm text-danger">{error}</p>}
 
         {/* Route Chain Preview when multiple stops exist */}
         {fields.filter((s) => s.trim()).length > 1 && (
-          <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-3">
+          <div className={`rounded-lg border border-slate-200 bg-slate-50/80 p-3 ${guided ? "lg:hidden" : ""}`}>
             <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
               Trip Itinerary Preview
             </p>
@@ -107,10 +117,10 @@ export function MultiStopDestinationField({
               {fields
                 .filter((s) => s.trim())
                 .map((s, idx, arr) => (
-                  <span key={idx} className="flex items-center gap-1.5">
-                    <span className="text-brand font-bold">➔</span>
+                  <span key={idx} className="flex min-w-0 max-w-full items-center gap-1.5">
+                    <span className="shrink-0 font-bold text-brand">➔</span>
                     <span
-                      className={`rounded px-2 py-0.5 border ${
+                      className={`min-w-0 rounded border px-2 py-0.5 [overflow-wrap:anywhere] ${
                         idx === arr.length - 1
                           ? "bg-brand text-white border-brand font-semibold shadow-xs"
                           : "bg-white border-slate-200 text-slate-800"
@@ -147,6 +157,6 @@ export function MultiStopDestinationField({
           </p>
         )}
       </div>
-    </Field>
+    </fieldset>
   );
 }

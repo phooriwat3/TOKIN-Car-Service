@@ -13,3 +13,19 @@ export function extractManageToken(input: string): string | null {
   if (/^CSR-/i.test(value) || /\s/.test(value) || value.length < 20) return null;
   return value;
 }
+
+export function resolveRequestTrackingLink(input: string): string | null {
+  const token = extractManageToken(input);
+  if (!token) return null;
+
+  let pathname = "/request/manage";
+  try {
+    const url = new URL(input.trim(), "https://transport.local");
+    if (url.pathname === "/request/assignment" && url.searchParams.has("token")) {
+      pathname = "/request/assignment";
+    }
+  } catch {
+    // Direct legacy tokens use the management route.
+  }
+  return `${pathname}?token=${encodeURIComponent(token)}`;
+}
