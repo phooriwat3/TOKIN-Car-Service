@@ -159,3 +159,17 @@ Phase 6 passed the production build, 142 frontend and worker unit tests, all 31 
 Runs with ambiguous historical provider ownership require a new run or vehicle reassignment before external provider use. Hosted sign-in and real Teams delivery remain outside local verification. Excel import remains deferred.
 
 [Provider order preview](../test-results/ga-platform-phase-6/provider-preview-desktop.png) and [individual employee notice](../test-results/ga-platform-phase-6/employee-notice-mobile.png).
+
+## Controlled pilot checkpoint after Phase 6
+
+From **Vehicles > Import Excel**, GA can download a blank template, preview every vehicle and confirm a batch of up to 100. Plate, type and passenger seats are required. Blank ownership defaults to company-owned and the preview shows that choice. Provider and phone are optional. Phone cells use text to preserve leading zeros. Active and archived vehicles reserve their plates. An invalid or competing batch rolls back together. Import adds vehicles to the existing roster for immediate planning and assignment.
+
+The SQL Server API uses the existing fleet schema. Supabase requires migration `20261209123442_ga_import_fleet_vehicles.sql`. Deploy the matching API or migration before enabling the updated interface in a pilot environment. Recommendations and order history are requested when their planning tabs open. The order queue polls for updates while its tab is visible.
+
+The browser suite covers the six GA screens and imported-vehicle selection. Separate disposable database journeys cover assisted booking, approval, assignment to an imported vehicle and one confirmed employee notification. The PostgreSQL journey verifies the queued event and replay. The SQL Server journey exercises delivery with a recording sender. Real GA and requester sign-in, profile row access, batch rollback and the signed SQL gateway have a separate [local authenticated pilot runbook](../runbooks/LOCAL_AUTHENTICATED_GA_PILOT.md).
+
+Before pilot rollout, rehearse migration and restore on a disposable copy, configure the approved staff-only HTTPS origin and authentication redirects, verify the GA and requester accounts on the chosen backend, and agree who monitors failed deliveries and retries. Confirm the intended scheduler and a test recipient in an approved environment before enabling outbound delivery. This local verification leaves remote ingress, organizational identity settings, external delivery and production-volume timing for that rehearsal.
+
+Local verification passed 149 frontend unit tests, 34 Playwright cases, 24 .NET tests with a disposable LocalDB, 90 pgTAP assertions, 11 GA PostgreSQL scripts and three Deno permission tests. The production build completed with one static-generation worker after the default parallel build exhausted host resources. At 320px the Planning and Service Providers breadcrumbs truncate; their full headings and primary actions remain visible.
+
+Docker Desktop previously logged an out-of-disk write failure. After generated-cache cleanup its restart timed out waiting for WSL processes. The authenticated tests therefore ran against the official Auth and PostgREST binaries on loopback. Docker-based reproducibility still needs a host with sufficient free disk and memory.
