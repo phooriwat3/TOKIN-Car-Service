@@ -67,6 +67,18 @@ Deno.serve(async (request: Request) => {
           const { error } = await db.rpc("issue_ga_assisted_review_link", { p_action_key: action, p_token_hash: hash });
           if (error) throw new Error("Unable to issue approval review link.");
         });
+      if (message.payload.transportOrderId) {
+        const { data: authorized, error } = await db.rpc("authorize_transport_notice_delivery", {
+          p_outbox_id: message.id,
+          p_worker_id: workerId,
+          p_attempt_no: message.attempt_no,
+        });
+        if (error) throw new Error("Unable to verify the employee notice recipient.");
+        if (authorized !== true) {
+          permanentFailure = true;
+          throw new Error("The employee notice recipient or trip has changed.");
+        }
+      }
       const response = await postTeamsNotification(destination, {
         ...payload,
         event: message.event_type,

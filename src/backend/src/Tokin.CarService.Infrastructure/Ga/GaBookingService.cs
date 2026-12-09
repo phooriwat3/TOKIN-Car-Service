@@ -131,7 +131,7 @@ internal sealed class GaBookingService(IDbContextFactory<CarServiceDbContext> fa
                     booking.OvertimeRiders.Add(new OvertimeRider { Id = Guid.CreateVersion7(), Sequence = i, EmployeeId = employee.EmployeeId,
                         EmployeeName = employee.FullName, EmployeeEmail = employee.Email, WorkStart = start, WorkEnd = end,
                         WorkDescription = booking.Purpose, BusStop = booking.Destination });
-                else booking.Passengers.Add(new RequestPassenger { Id = Guid.CreateVersion7(), Sequence = i, Name = employee.FullName });
+                else booking.Passengers.Add(new RequestPassenger { Id = Guid.CreateVersion7(), Sequence = i, AccountId = employee.Id, Name = employee.FullName });
             }
             db.TransportRequests.Add(booking);
             booking.Revisions.Add(new RequestRevision { Id = Guid.CreateVersion7(), RevisionNumber = 1, Status = booking.Status,

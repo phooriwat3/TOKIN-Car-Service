@@ -67,6 +67,7 @@ public sealed class TransportRequest : AuditableEntity
 
 public sealed class RequestPassenger
 {
+    public Guid? AccountId { get; set; }
     public Guid Id { get; set; }
     public Guid TransportRequestId { get; set; }
     public TransportRequest TransportRequest { get; set; } = null!;

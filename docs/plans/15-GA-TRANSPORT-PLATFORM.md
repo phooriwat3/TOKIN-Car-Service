@@ -145,3 +145,17 @@ The ranking favors vehicles that can take the group, then completed trip history
 Phase 5 passed 136 frontend unit tests, the production build, all 29 Chromium cases, 24 .NET tests with LocalDB integration, seven GA PostgreSQL scripts, 90 pgTAP assertions and three Deno tests. The Phase 4 board also passed a subsequent uninterrupted run of all 27 browser cases.
 
 [Desktop recommendations](../test-results/ga-platform-phase-5/recommendations-desktop.png) and [mobile recommendations](../test-results/ga-platform-phase-5/recommendations-mobile.png).
+
+## Phase 6 handoff
+
+GA can prepare an order from saved runs on a service day, select a subset belonging to one provider, and prepare separate orders for the remaining vehicles. A single vehicle without a provider can have an internal order. Each preview is built from the current saved plan. Confirmation checks the plan version, recipient and exact preview text before recording the snapshot.
+
+Provider orders support plain-text copy and export after GA verifies the intended recipient. Recording a handoff is a separate GA action. Employee notices use one passenger on one run and a verified account. The notice excludes other passengers' names. The outbox records queue, retry, failure and provider acceptance states. A provider's manual handoff and a Teams workflow's acceptance have distinct labels in the order history.
+
+The order history and recipient information are restricted to GA administrators. Test fixtures use synthetic providers, employees and vehicles. The existing workflow scheduler is outside this phase.
+
+Phase 6 passed the production build, 142 frontend and worker unit tests, all 31 Chromium cases on the first attempt, the 24-test .NET suite with fresh LocalDB migrations, all eight GA PostgreSQL scripts, 90 pgTAP assertions and three Deno tests. Browser tests selected six of ten vehicles, verified the exact copied and downloaded content, and checked that an individual employee notice excluded another rider. The worker tests used recording senders.
+
+Runs with ambiguous historical provider ownership require a new run or vehicle reassignment before external provider use. Hosted sign-in and real Teams delivery remain outside local verification. Excel import remains deferred.
+
+[Provider order preview](../test-results/ga-platform-phase-6/provider-preview-desktop.png) and [individual employee notice](../test-results/ga-platform-phase-6/employee-notice-mobile.png).

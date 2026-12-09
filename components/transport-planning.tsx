@@ -10,6 +10,7 @@ import type { PlanningDay, PlanningPassenger, PlanningRun } from "@/lib/transpor
 import { FleetVehiclePicker } from "./fleet-vehicle-picker";
 import { PageHeader } from "./page-header";
 import { PlanningRecommendations } from "./planning-recommendations";
+import { TransportOrders } from "./transport-orders";
 import { Button, Card, Field, Input, Select } from "./ui";
 
 type Draft = { version: number; runs: PlanningRun[] };
@@ -130,6 +131,7 @@ export function TransportPlanning({ sqlServer, extension }: { sqlServer: boolean
       onChange={e => { if (e.target.value && e.target.value !== date && discard()) setDate(e.target.value); }} /></Field></div>
       {day && <span className="text-sm text-slate-600">{available.length} unassigned · {assigned.size} planned</span>}
       {day && <a href="#planning-recommendations" className="text-sm font-medium text-brand-700 underline">Review recommendations</a>}
+      {day && <a href="#transport-orders" className="text-sm font-medium text-brand-700 underline">Transport orders</a>}
       {draft && <Button size="sm" variant="ghost" disabled={saving} onClick={() => { if (discard()) void planner.refresh(); }}>Discard changes</Button>}
     </div>
     {notice && <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800">{notice}</p>}
@@ -205,6 +207,8 @@ export function TransportPlanning({ sqlServer, extension }: { sqlServer: boolean
           setTarget(id);
           requestAnimationFrame(() => document.getElementById(`run-${id}`)?.focus());
         }} />
+      <TransportOrders key={`${date}-${day.version}-${Boolean(draft)}`} sqlServer={sqlServer} day={day} dirty={Boolean(draft)}
+        vehicles={fleet.vehicles} providerNames={new Map(fleet.providers.map(p => [p.id, p.companyName]))} />
     </fieldset>}
   </div>;
 }

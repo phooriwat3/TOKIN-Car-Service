@@ -16,8 +16,16 @@ public sealed record GaVerifiedRoute(string Pickup, string DestinationA, string 
 public sealed record GaRouteVerification(string Pickup, string DestinationA, string DestinationB, [property: JsonRequired] bool Active);
 public sealed record GaPlanningEvidence(IReadOnlyList<GaPlanningHistory> History, IReadOnlyList<GaVerifiedRoute> Routes);
 
+public sealed record GaOrderCommand(string Action, string Kind, DateOnly ServiceDate, [property: JsonRequired] int Version,
+    IReadOnlyList<Guid> RunIds, string? PassengerKey = null, Guid? OrderId = null, bool Confirmed = false,
+    string? ExpectedBody = null, string? ExpectedRecipient = null);
+public sealed record GaTransportOrder(Guid? Id, DateOnly ServiceDate, int Version, string Kind, string Recipient,
+    string Status, DateTimeOffset? CreatedAt, string Body, IReadOnlyList<Guid> RunIds);
+
 public interface IGaPlanningService
 {
+    Task<IReadOnlyList<GaTransportOrder>> OrdersAsync(Guid actor, DateOnly serviceDate, CancellationToken ct);
+    Task<GaTransportOrder> OrderAsync(Guid actor, GaOrderCommand command, CancellationToken ct);
     Task<GaPlanningEvidence> EvidenceAsync(Guid actor, DateOnly serviceDate, CancellationToken ct);
     Task VerifyRouteAsync(Guid actor, GaRouteVerification command, CancellationToken ct);
     Task<GaPlanningDay> ListAsync(Guid actor, DateOnly serviceDate, CancellationToken ct);

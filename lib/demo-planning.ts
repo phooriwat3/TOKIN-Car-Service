@@ -104,5 +104,11 @@ export function applyDemoPlan(data: AppData, serviceDate: string, version: numbe
   });
   const editableIds = new Set(day.runs.map(run => run.id));
   const frozen = (data.planningDays?.[serviceDate]?.runs ?? []).filter(run => !editableIds.has(run.id));
-  return { ...data, bookings, planningDays: { ...data.planningDays, [serviceDate]: { version: version + 1, runs: [...frozen, ...runs] } } };
+  const previousRuns = data.planningDays?.[serviceDate]?.runs ?? [];
+  const saved = runs.map(run => {
+    const before = previousRuns.find(r => r.id === run.id && r.vehicleId === run.vehicleId);
+    const vehicle = data.vehicles.find(v => v.id === run.vehicleId)!;
+    return { ...run, savedProviderId: before ? before.savedProviderId : vehicle.providerId ?? null };
+  });
+  return { ...data, bookings, planningDays: { ...data.planningDays, [serviceDate]: { version: version + 1, runs: [...frozen, ...saved] } } };
 }

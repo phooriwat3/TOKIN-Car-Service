@@ -15,6 +15,10 @@ internal static class GaPlanningEndpoints
             catch (PublicRequestValidationException ex) { return Results.ValidationProblem(ex.Errors); }
             catch (GaAssignmentConflictException ex) { return Results.Conflict(new { error = ex.Message }); }
         });
+        planning.MapGet("/orders", (DateOnly date, HttpContext context, [FromServices] IGaPlanningService service, CancellationToken ct) =>
+            service.OrdersAsync((Guid)context.Items[GaGatewayMiddleware.ActorKey]!, date, ct)).RequireRateLimiting("public-reference-read");
+        planning.MapPost("/orders", (GaOrderCommand command, HttpContext context, [FromServices] IGaPlanningService service, CancellationToken ct) =>
+            service.OrderAsync((Guid)context.Items[GaGatewayMiddleware.ActorKey]!, command, ct)).RequireRateLimiting("public-request-submit");
         planning.MapGet("/evidence", (DateOnly date, HttpContext context, [FromServices] IGaPlanningService service, CancellationToken ct) =>
             service.EvidenceAsync((Guid)context.Items[GaGatewayMiddleware.ActorKey]!, date, ct)).RequireRateLimiting("public-reference-read");
         planning.MapPost("/routes", async (GaRouteVerification command, HttpContext context, [FromServices] IGaPlanningService service, CancellationToken ct) =>

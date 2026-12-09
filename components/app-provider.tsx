@@ -6,6 +6,8 @@ import { canConfirmTransport } from "@/lib/operations-queue";
 import { applyDemoPlan, demoPlanningDay } from "@/lib/demo-planning";
 import { compatibleDestination, routeKey, type VerifiedRoute } from "@/lib/planning-recommendations";
 import type { PlanningDay, PlanningRun } from "@/lib/transport-planning";
+import { demoOrderCommand } from "@/lib/demo-transport-orders";
+import type { TransportOrder, OrderCommand } from "@/lib/transport-orders";
 import { seedData, demoUsers } from "@/lib/mock-data";
 import type {
   AppData,
@@ -52,6 +54,7 @@ type Ctx = {
   saveVehicle: (vehicle: Vehicle) => Promise<void>;
   saveDemoServiceProvider: (provider: ServiceProvider) => void;
   verifyDemoRoute: (route: VerifiedRoute & {active: boolean}) => void;
+  executeDemoOrder: (cmd: OrderCommand) => TransportOrder;
   saveDriver: (driver: Driver) => Promise<void>;
   reset: () => void;
 };
@@ -365,6 +368,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const routes = (current.verifiedRoutes ?? []).filter(r => !compatibleDestination(pickup,destinationA,destinationB,[r]));
           return {...current, verifiedRoutes: active ? [...routes, {pickup,destinationA,destinationB}] : routes};
         });
+      },
+      executeDemoOrder: (cmd) => {
+        if (supabase || role !== "admin") throw new Error("Demo administrator required.");
+        const {result, records} = demoOrderCommand(data,cmd,user,demoUsers);
+        if (cmd.action !== "preview") setData(current => ({...current,transportOrders:records}));
+        return result;
       },
       saveDemoPlan: (date, version, runs) => {
         if (supabase || role !== "admin") throw new Error("Demo administrator required.");

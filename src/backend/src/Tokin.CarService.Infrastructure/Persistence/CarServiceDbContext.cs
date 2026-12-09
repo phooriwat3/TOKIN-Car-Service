@@ -11,6 +11,7 @@ public sealed class CarServiceDbContext(DbContextOptions<CarServiceDbContext> op
     : DbContext(options)
 {
     public DbSet<VerifiedPlanningRoute> VerifiedPlanningRoutes => Set<VerifiedPlanningRoute>();
+    public DbSet<PlanningOrder> PlanningOrders => Set<PlanningOrder>();
     public DbSet<PlanningDay> PlanningDays => Set<PlanningDay>();
     public DbSet<Department> Departments => Set<Department>();
     public DbSet<UserAccount> UserAccounts => Set<UserAccount>();
@@ -51,10 +52,22 @@ public sealed class CarServiceDbContext(DbContextOptions<CarServiceDbContext> op
             route.Property(x => x.DestinationA).HasMaxLength(500);
             route.Property(x => x.DestinationB).HasMaxLength(500);
         });
+        modelBuilder.Entity<PlanningOrder>(order =>
+        {
+            order.ToTable("PlanningOrders", "transport");
+            order.HasKey(x => x.Id);
+            order.Property(x => x.SelectionHash).HasMaxLength(64).IsUnicode(false);
+            order.Property(x => x.RecipientInboxHash).HasMaxLength(64).IsUnicode(false);
+            order.Property(x => x.Kind).HasMaxLength(12);
+            order.Property(x => x.PassengerKey).HasMaxLength(100);
+            order.HasIndex(x => new { x.ServiceDate, x.Version, x.SelectionHash }).IsUnique();
+            order.HasOne(x => x.Outbox).WithMany().HasForeignKey(x => x.OutboxId).OnDelete(DeleteBehavior.Restrict);
+        });
         modelBuilder.Entity<PlanningDay>(day =>
         {
             day.ToTable("PlanningDays", "transport", t => t.HasCheckConstraint("CK_PlanningDays_RunsJson", "ISJSON([RunsJson]) = 1"));
             day.HasKey(x => x.ServiceDate);
+            day.Property(x => x.ProviderBindingsJson).HasDefaultValue("{}");
             day.Property(x => x.Version).IsConcurrencyToken();
         });
         ModelConfiguration.ConfigureAssignments(modelBuilder);

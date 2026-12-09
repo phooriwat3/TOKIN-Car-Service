@@ -309,6 +309,11 @@ public sealed partial class PublicRequestSqlServerTests
             using var planningStale = await SendSignedAsync("ga.admin@yageo.com", HttpMethod.Post, planningRoute, savePlan);
             Assert.Equal(HttpStatusCode.Conflict, planningStale.StatusCode);
 
+            using var orderHistory = await SendSignedAsync("ga.admin@yageo.com", HttpMethod.Get,
+                planningRoute + "/orders?date=2031-06-01", null);
+            Assert.Equal(HttpStatusCode.OK, orderHistory.StatusCode);
+            using var orderDenied = await SendSignedAsync("approver@yageo.com", HttpMethod.Post, planningRoute + "/orders", "{}");
+            Assert.Equal(HttpStatusCode.Forbidden, orderDenied.StatusCode);
             using var evidence = await SendSignedAsync("ga.admin@yageo.com", HttpMethod.Get,
                 planningRoute + "/evidence?date=2031-06-01", null);
             Assert.Equal(HttpStatusCode.OK, evidence.StatusCode);
@@ -554,6 +559,7 @@ public sealed partial class PublicRequestSqlServerTests
 
         await GaPlanningSqlChecks.VerifyAsync(scope.ServiceProvider, verification, gaId, first.RequestId);
         await GaPlanningEvidenceSqlChecks.VerifyAsync(scope.ServiceProvider, verification, gaId, first.RequestId);
+        await VerifyOrdersAsync(scope.ServiceProvider, verification, processor, notificationSender, clock, gaId, first.RequestId, approverId);
 
         async Task<WorkflowNotification[]> DecideAndVerifyAsync(
             WorkflowNotification notification,

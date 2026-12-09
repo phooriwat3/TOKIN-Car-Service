@@ -8,6 +8,7 @@ using Tokin.CarService.Domain.Requests;
 using Tokin.CarService.Domain.ReferenceData;
 using Tokin.CarService.Domain.Security;
 using Tokin.CarService.Domain.Workflow;
+using Tokin.CarService.Infrastructure.Ga;
 using Tokin.CarService.Infrastructure.Persistence;
 
 namespace Tokin.CarService.Infrastructure.Workflow;
@@ -126,7 +127,8 @@ internal sealed class WorkflowOutboxProcessor(
                     || x.EventType == "request.ot_assignment.ready.ga"
                     || x.EventType == "request.ot_verification.requested"
                     || x.EventType == "request.ot_verification.decided.requester"
-                    || x.EventType == "request.ot_assignment.requester")
+                    || x.EventType == "request.ot_assignment.requester"
+                    || x.EventType == GaPlanningService.EmployeeOrderEvent)
                 && x.AttemptCount < x.MaxAttempts
                 && ((x.Status == OutboxStatus.Pending || x.Status == OutboxStatus.Failed)
                     && x.AvailableAtUtc <= now
@@ -209,7 +211,7 @@ internal sealed class WorkflowOutboxProcessor(
                     Id = Guid.CreateVersion7(),
                     OutboxMessageId = message.Id,
                     AttemptNumber = message.AttemptCount,
-                    Channel = "email_webhook",
+                    Channel = message.EventType == GaPlanningService.EmployeeOrderEvent ? "teams_workflow" : "email_webhook",
                     Status = delivery.Delivered ? DeliveryStatus.Delivered : DeliveryStatus.Failed,
                     HttpStatus = delivery.HttpStatus,
                     SanitizedError = safeError,
@@ -232,6 +234,12 @@ internal sealed class WorkflowOutboxProcessor(
     {
         using var payload = JsonDocument.Parse(message.PayloadJson);
         var root = payload.RootElement;
+        if (message.EventType == GaPlanningService.EmployeeOrderEvent)
+        {
+            var delivery = await GaPlanningService.EmployeeDeliveryAsync(db, root.GetProperty("orderId").GetGuid(), message.Id, cancellationToken);
+            return delivery.HasValue ? new(message.DeduplicationKey, message.EventType, delivery.Value.Email,
+                "Your transport notice", delivery.Value.Body) : null;
+        }
         var requestId = root.GetProperty("requestId").GetGuid();
         var request = await db.TransportRequests.AsNoTracking()
             .SingleOrDefaultAsync(x => x.Id == requestId, cancellationToken);

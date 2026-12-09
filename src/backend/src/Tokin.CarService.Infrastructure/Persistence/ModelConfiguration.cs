@@ -135,6 +135,7 @@ internal static class ModelConfiguration
         passenger.Property(x => x.Id).HasDefaultValueSql(NewGuidSql);
         passenger.Property(x => x.Name).HasMaxLength(160).IsRequired();
         passenger.HasIndex(x => new { x.TransportRequestId, x.Sequence }).IsUnique();
+        passenger.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.NoAction);
         passenger.HasOne(x => x.TransportRequest).WithMany(x => x.Passengers).HasForeignKey(x => x.TransportRequestId).OnDelete(DeleteBehavior.Cascade);
 
         var rider = modelBuilder.Entity<OvertimeRider>();

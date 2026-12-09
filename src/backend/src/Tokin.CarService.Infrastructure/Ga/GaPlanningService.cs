@@ -84,7 +84,19 @@ internal sealed partial class GaPlanningService(IDbContextFactory<CarServiceDbCo
                     db.PlanningDays.Add(day);
                 }
                 day.Version = ++version;
-                day.RunsJson = JsonSerializer.Serialize(runs.Concat(frozen));
+                var bindings = JsonSerializer.Deserialize<Dictionary<Guid, Guid?>>(day.ProviderBindingsJson)!;
+                var priorVehicles = allRuns.ToDictionary(x => x.Id, x => x.VehicleId);
+                var savedRuns = runs.Concat(frozen).ToArray();
+                var savedBindings = new Dictionary<Guid, Guid?>();
+                foreach (var run in savedRuns)
+                {
+                    if (!priorVehicles.TryGetValue(run.Id, out var priorVehicle) || priorVehicle != run.VehicleId)
+                        savedBindings[run.Id] = roster[run.VehicleId].ProviderId;
+                    else if (bindings.TryGetValue(run.Id, out var provider))
+                        savedBindings[run.Id] = provider;
+                }
+                day.ProviderBindingsJson = JsonSerializer.Serialize(savedBindings);
+                day.RunsJson = JsonSerializer.Serialize(savedRuns);
                 day.UpdatedBy = actor;
                 day.UpdatedAtUtc = now;
                 await db.SaveChangesAsync(ct);

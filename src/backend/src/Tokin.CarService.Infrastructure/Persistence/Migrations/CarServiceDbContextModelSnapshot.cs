@@ -577,6 +577,12 @@ namespace Tokin.CarService.Infrastructure.Persistence.Migrations
                     b.Property<DateOnly>("ServiceDate")
                         .HasColumnType("date");
 
+                    b.Property<string>("ProviderBindingsJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("nvarchar(max)")
+                        .HasDefaultValue("{}");
+
                     b.Property<string>("RunsJson")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -599,12 +605,90 @@ namespace Tokin.CarService.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Tokin.CarService.Domain.Requests.PlanningOrder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("HandedOffAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("HandedOffBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("nvarchar(12)");
+
+                    b.Property<Guid?>("OutboxId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("PassengerKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid?>("ProviderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Recipient")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("RecipientAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("RecipientInboxHash")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("RunIdsJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("SelectionHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateOnly>("ServiceDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OutboxId");
+
+                    b.HasIndex("ServiceDate", "Version", "SelectionHash")
+                        .IsUnique();
+
+                    b.ToTable("PlanningOrders", "transport");
+                });
+
             modelBuilder.Entity("Tokin.CarService.Domain.Requests.RequestPassenger", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier")
                         .HasDefaultValueSql("NEWSEQUENTIALID()");
+
+                    b.Property<Guid?>("AccountId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -618,6 +702,8 @@ namespace Tokin.CarService.Infrastructure.Persistence.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AccountId");
 
                     b.HasIndex("TransportRequestId", "Sequence")
                         .IsUnique();
@@ -1505,8 +1591,23 @@ namespace Tokin.CarService.Infrastructure.Persistence.Migrations
                     b.Navigation("TransportRequest");
                 });
 
+            modelBuilder.Entity("Tokin.CarService.Domain.Requests.PlanningOrder", b =>
+                {
+                    b.HasOne("Tokin.CarService.Domain.Workflow.WorkflowOutboxMessage", "Outbox")
+                        .WithMany()
+                        .HasForeignKey("OutboxId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Outbox");
+                });
+
             modelBuilder.Entity("Tokin.CarService.Domain.Requests.RequestPassenger", b =>
                 {
+                    b.HasOne("Tokin.CarService.Domain.ReferenceData.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.HasOne("Tokin.CarService.Domain.Requests.TransportRequest", "TransportRequest")
                         .WithMany("Passengers")
                         .HasForeignKey("TransportRequestId")
