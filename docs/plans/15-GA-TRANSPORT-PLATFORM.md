@@ -135,3 +135,13 @@ Browser coverage includes desktop pooling and splitting, mobile multi-select, in
 The phase passed 132 frontend unit tests, the production build, all 24 .NET tests with LocalDB integration, all six GA PostgreSQL scripts, 90 pgTAP assertions and three Deno tests. All 27 Chromium scenarios passed across the full run and the focused desktop/mobile rerun. The initial desktop drag target fell below the viewport.
 
 [Desktop planning](../test-results/ga-platform-phase-4/planning-desktop.png) and [mobile planning](../test-results/ga-platform-phase-4/planning-mobile.png).
+
+## Phase 5 handoff
+
+Suggestions use a shared pickup, a departure window of up to 30 minutes, and either the same destination or an explicitly verified destination pair. GA can verify or retire a pair inside Planning. Pair compatibility is symmetric and specific to its pickup. Each stop in a suggested group must be compatible with every other stop.
+
+The ranking favors vehicles that can take the group, then completed trip history for the route, then verified compatible route history and seat fit. Existing bookings, draft runs and earlier suggestions reserve their vehicles for the proposed window. The board shows the reason and seat count. Applying a suggestion edits the draft. GA can then merge, split, change the vehicle, or discard the draft before saving.
+
+Phase 5 passed 136 frontend unit tests, the production build, all 29 Chromium cases, 24 .NET tests with LocalDB integration, seven GA PostgreSQL scripts, 90 pgTAP assertions and three Deno tests. The Phase 4 board also passed a subsequent uninterrupted run of all 27 browser cases.
+
+[Desktop recommendations](../test-results/ga-platform-phase-5/recommendations-desktop.png) and [mobile recommendations](../test-results/ga-platform-phase-5/recommendations-mobile.png).

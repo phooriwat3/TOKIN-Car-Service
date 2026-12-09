@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { assertDemoTripAvailable, prepareDemoTrip, snapshotLegacyTrips } from "@/lib/demo-trip-assignment";
 import { canConfirmTransport } from "@/lib/operations-queue";
 import { applyDemoPlan, demoPlanningDay } from "@/lib/demo-planning";
+import { compatibleDestination, routeKey, type VerifiedRoute } from "@/lib/planning-recommendations";
 import type { PlanningDay, PlanningRun } from "@/lib/transport-planning";
 import { seedData, demoUsers } from "@/lib/mock-data";
 import type {
@@ -50,6 +51,7 @@ type Ctx = {
   saveDemoPlan: (date: string, version: number, runs: PlanningRun[]) => PlanningDay;
   saveVehicle: (vehicle: Vehicle) => Promise<void>;
   saveDemoServiceProvider: (provider: ServiceProvider) => void;
+  verifyDemoRoute: (route: VerifiedRoute & {active: boolean}) => void;
   saveDriver: (driver: Driver) => Promise<void>;
   reset: () => void;
 };
@@ -355,6 +357,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       refresh,
       resubmitBooking,
       saveVehicle,
+      verifyDemoRoute: ({pickup,destinationA,destinationB,active}) => {
+        if (supabase || role !== "admin") throw new Error("Demo administrator required.");
+        if (![pickup,destinationA,destinationB].every(s => routeKey(s)) || routeKey(destinationA) === routeKey(destinationB))
+          throw new Error("Enter a pickup and two distinct destinations.");
+        setData(current => {
+          const routes = (current.verifiedRoutes ?? []).filter(r => !compatibleDestination(pickup,destinationA,destinationB,[r]));
+          return {...current, verifiedRoutes: active ? [...routes, {pickup,destinationA,destinationB}] : routes};
+        });
+      },
       saveDemoPlan: (date, version, runs) => {
         if (supabase || role !== "admin") throw new Error("Demo administrator required.");
         const next = applyDemoPlan(data, date, version, runs);

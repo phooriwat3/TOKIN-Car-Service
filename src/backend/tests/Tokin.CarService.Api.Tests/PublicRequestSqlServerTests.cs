@@ -309,6 +309,12 @@ public sealed partial class PublicRequestSqlServerTests
             using var planningStale = await SendSignedAsync("ga.admin@yageo.com", HttpMethod.Post, planningRoute, savePlan);
             Assert.Equal(HttpStatusCode.Conflict, planningStale.StatusCode);
 
+            using var evidence = await SendSignedAsync("ga.admin@yageo.com", HttpMethod.Get,
+                planningRoute + "/evidence?date=2031-06-01", null);
+            Assert.Equal(HttpStatusCode.OK, evidence.StatusCode);
+            using var routeDenied = await SendSignedAsync("approver@yageo.com", HttpMethod.Post, planningRoute + "/routes",
+                """{"pickup":"HQ","destinationA":"A","destinationB":"B","active":true}""");
+            Assert.Equal(HttpStatusCode.Forbidden, routeDenied.StatusCode);
             using var fleetList = await SendSignedAsync("ga.admin@yageo.com", HttpMethod.Get, "/api/v1/ga/fleet", null);
             Assert.Equal(HttpStatusCode.OK, fleetList.StatusCode);
             Assert.Contains("AB-1234", await fleetList.Content.ReadAsStringAsync());
@@ -547,6 +553,7 @@ public sealed partial class PublicRequestSqlServerTests
             gaId, first.RequestId, ot.RequestId, rejectedOt.RequestId);
 
         await GaPlanningSqlChecks.VerifyAsync(scope.ServiceProvider, verification, gaId, first.RequestId);
+        await GaPlanningEvidenceSqlChecks.VerifyAsync(scope.ServiceProvider, verification, gaId, first.RequestId);
 
         async Task<WorkflowNotification[]> DecideAndVerifyAsync(
             WorkflowNotification notification,

@@ -10,7 +10,7 @@ using static Tokin.CarService.Infrastructure.Ga.GaFleetService;
 
 namespace Tokin.CarService.Infrastructure.Ga;
 
-internal sealed class GaPlanningService(IDbContextFactory<CarServiceDbContext> factory, TimeProvider clock) : IGaPlanningService
+internal sealed partial class GaPlanningService(IDbContextFactory<CarServiceDbContext> factory, TimeProvider clock) : IGaPlanningService
 {
     public Task<GaPlanningDay> ListAsync(Guid actor, DateOnly serviceDate, CancellationToken ct) =>
         AccessAsync(actor, serviceDate, null, ct);

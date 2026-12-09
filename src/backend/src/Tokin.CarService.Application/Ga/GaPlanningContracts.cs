@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Tokin.CarService.Application.Ga;
 
 public sealed record GaPlanningPassenger(string Key, Guid BookingId, string BookingNo, string Name,
@@ -9,8 +11,15 @@ public sealed record GaPlanningDay(DateOnly ServiceDate, int Version, IReadOnlyL
     IReadOnlyList<GaPlanningRun> Runs, IReadOnlyList<GaPlanningBusy> Busy);
 public sealed record GaPlanningCommand(DateOnly ServiceDate, int Version, IReadOnlyList<GaPlanningRun> Runs);
 
+public sealed record GaPlanningHistory(Guid VehicleId, string Pickup, string Destination, int Count);
+public sealed record GaVerifiedRoute(string Pickup, string DestinationA, string DestinationB);
+public sealed record GaRouteVerification(string Pickup, string DestinationA, string DestinationB, [property: JsonRequired] bool Active);
+public sealed record GaPlanningEvidence(IReadOnlyList<GaPlanningHistory> History, IReadOnlyList<GaVerifiedRoute> Routes);
+
 public interface IGaPlanningService
 {
+    Task<GaPlanningEvidence> EvidenceAsync(Guid actor, DateOnly serviceDate, CancellationToken ct);
+    Task VerifyRouteAsync(Guid actor, GaRouteVerification command, CancellationToken ct);
     Task<GaPlanningDay> ListAsync(Guid actor, DateOnly serviceDate, CancellationToken ct);
     Task<GaPlanningDay> SaveAsync(Guid actor, GaPlanningCommand command, CancellationToken ct);
 }

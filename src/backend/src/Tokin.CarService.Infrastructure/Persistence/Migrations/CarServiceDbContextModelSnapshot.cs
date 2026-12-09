@@ -1066,6 +1066,36 @@ namespace Tokin.CarService.Infrastructure.Persistence.Migrations
                     b.ToTable("TransportUnitRiders", "transport");
                 });
 
+            modelBuilder.Entity("Tokin.CarService.Domain.Requests.VerifiedPlanningRoute", b =>
+                {
+                    b.Property<string>("RouteKey")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("DestinationA")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("DestinationB")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Pickup")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.HasKey("RouteKey");
+
+                    b.ToTable("VerifiedPlanningRoutes", "transport");
+                });
+
             modelBuilder.Entity("Tokin.CarService.Domain.Security.ApiIdempotencyRecord", b =>
                 {
                     b.Property<string>("IdempotencyKey")

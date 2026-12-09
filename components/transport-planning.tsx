@@ -9,6 +9,7 @@ import { useTransportPlanning } from "@/lib/use-transport-planning";
 import type { PlanningDay, PlanningPassenger, PlanningRun } from "@/lib/transport-planning";
 import { FleetVehiclePicker } from "./fleet-vehicle-picker";
 import { PageHeader } from "./page-header";
+import { PlanningRecommendations } from "./planning-recommendations";
 import { Button, Card, Field, Input, Select } from "./ui";
 
 type Draft = { version: number; runs: PlanningRun[] };
@@ -128,6 +129,7 @@ export function TransportPlanning({ sqlServer, extension }: { sqlServer: boolean
     <div className="flex flex-wrap items-center gap-3"><div className="w-48"><Field label="Service date"><Input type="date" value={date} disabled={saving || planner.loading}
       onChange={e => { if (e.target.value && e.target.value !== date && discard()) setDate(e.target.value); }} /></Field></div>
       {day && <span className="text-sm text-slate-600">{available.length} unassigned · {assigned.size} planned</span>}
+      {day && <a href="#planning-recommendations" className="text-sm font-medium text-brand-700 underline">Review recommendations</a>}
       {draft && <Button size="sm" variant="ghost" disabled={saving} onClick={() => { if (discard()) void planner.refresh(); }}>Discard changes</Button>}
     </div>
     {notice && <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800">{notice}</p>}
@@ -175,7 +177,7 @@ export function TransportPlanning({ sqlServer, extension }: { sqlServer: boolean
             const vehicle = fleet.vehicles.find(v => v.id === run.vehicleId);
             const riders = run.passengerKeys.map(key => passengers.find(p => p.key === key)).filter((p): p is PlanningPassenger => !!p);
             return <Card key={run.id} role="region" aria-label={`Run ${index + 1}`} onDragOver={dragOver} onDrop={e => drop(e, run.id)} className="min-w-0 p-4">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Run {index + 1}</h3>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h3 id={`run-${run.id}`} tabIndex={-1} className="scroll-mt-20 font-semibold">Run {index + 1}</h3>
                 <Button size="sm" variant="ghost" onClick={() => { change(runs.filter(r => r.id !== run.id)); if (target === run.id) setTarget(""); }}>Remove run</Button></div>
               <FleetVehiclePicker sqlServer={sqlServer} value={run.vehicleId} onSelect={v => edit(run.id, { vehicleId: v?.id ?? "" })} />
               <div className="my-3 grid min-w-0 gap-2 sm:grid-cols-2">
@@ -193,6 +195,16 @@ export function TransportPlanning({ sqlServer, extension }: { sqlServer: boolean
           })}
         </section>
       </div>
+      <PlanningRecommendations key={date} sqlServer={sqlServer} day={day} runs={runs} vehicles={fleet.vehicles}
+        providerNames={new Map(fleet.providers.map(p => [p.id, p.companyName]))}
+        onUse={suggestion => {
+          const { reason: _reason, ...proposed } = suggestion;
+          const id = crypto.randomUUID();
+          change([...runs, { ...proposed, id, driverName: "", driverPhone: "" }]);
+          setSelected([]);
+          setTarget(id);
+          requestAnimationFrame(() => document.getElementById(`run-${id}`)?.focus());
+        }} />
     </fieldset>}
   </div>;
 }

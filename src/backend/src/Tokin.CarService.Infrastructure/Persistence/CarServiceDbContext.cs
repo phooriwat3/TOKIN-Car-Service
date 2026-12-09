@@ -10,6 +10,7 @@ namespace Tokin.CarService.Infrastructure.Persistence;
 public sealed class CarServiceDbContext(DbContextOptions<CarServiceDbContext> options)
     : DbContext(options)
 {
+    public DbSet<VerifiedPlanningRoute> VerifiedPlanningRoutes => Set<VerifiedPlanningRoute>();
     public DbSet<PlanningDay> PlanningDays => Set<PlanningDay>();
     public DbSet<Department> Departments => Set<Department>();
     public DbSet<UserAccount> UserAccounts => Set<UserAccount>();
@@ -41,6 +42,15 @@ public sealed class CarServiceDbContext(DbContextOptions<CarServiceDbContext> op
 
         ModelConfiguration.ConfigureReferenceData(modelBuilder);
         ModelConfiguration.ConfigureRequests(modelBuilder);
+        modelBuilder.Entity<VerifiedPlanningRoute>(route =>
+        {
+            route.ToTable("VerifiedPlanningRoutes", "transport");
+            route.HasKey(x => x.RouteKey);
+            route.Property(x => x.RouteKey).HasMaxLength(64).IsUnicode(false);
+            route.Property(x => x.Pickup).HasMaxLength(500);
+            route.Property(x => x.DestinationA).HasMaxLength(500);
+            route.Property(x => x.DestinationB).HasMaxLength(500);
+        });
         modelBuilder.Entity<PlanningDay>(day =>
         {
             day.ToTable("PlanningDays", "transport", t => t.HasCheckConstraint("CK_PlanningDays_RunsJson", "ISJSON([RunsJson]) = 1"));
