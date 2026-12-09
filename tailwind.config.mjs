@@ -1,4 +1,6 @@
-import colors from "tailwindcss/colors";
+const steps = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950];
+const scale = (name) => Object.fromEntries(steps.map((step) => [step, `var(--${name}-${step})`]));
+const neutral = scale("neutral");
 
 /** @type {import('tailwindcss').Config} */
 export default {
@@ -7,66 +9,34 @@ export default {
     extend: {
       colors: {
         brand: {
-          50: "#f0f7fd",
-          100: "#daeaf9",
-          200: "#a8cdf0",
-          300: "#5b99e0",
-          400: "#2e71c9",
-          500: "#1457ad",
-          600: "#0f4285",
-          700: "#0d3261",
-          800: "#0a2240",
-          900: "#071628",
-          950: "#040d1a",
-          DEFAULT: "#1457ad",
-          dark: "#0d3261",
-          light: "#f0f7fd",
-          mid: "#0f4285",
+          ...scale("brand"),
+          DEFAULT: "var(--brand)",
+          dark: "var(--brand-dark)",
+          light: "var(--brand-light)",
+          mid: "var(--brand-600)",
         },
         accent: {
-          50: "#fffbeb",
-          100: "#fef3c7",
-          400: "#f59e0b",
-          500: "#d97706",
-          600: "#b45309",
-          DEFAULT: "#d97706",
-          light: "#fffbeb",
+          50: "var(--accent-50)",
+          100: "var(--accent-100)",
+          400: "var(--accent-400)",
+          500: "var(--accent-500)",
+          600: "var(--accent-600)",
+          DEFAULT: "var(--accent)",
+          light: "var(--accent-light)",
         },
-        ink: {
-          DEFAULT: "#0f172a",
-          2: "#1e293b",
-        },
-        canvas: "#f8fafc",
-        surface: {
-          DEFAULT: "#ffffff",
-          2: "#f1f5f9",
-          3: "#e2e8f0",
-        },
-        line: {
-          DEFAULT: "#e2e8f0",
-          2: "#cbd5e1",
-        },
-        neutral: colors.slate,
-        success: {
-          DEFAULT: "#16a34a",
-          light: "#dcfce7",
-        },
-        danger: {
-          DEFAULT: "#dc2626",
-          light: "#fee2e2",
-        },
-        warning: {
-          DEFAULT: "#d97706",
-          light: "#fef3c7",
-        },
-        info: {
-          DEFAULT: "#2563eb",
-          light: "#dbeafe",
-        },
-        violet: {
-          DEFAULT: "#7c3aed",
-          light: "#ede9fe",
-        },
+        ink: { DEFAULT: "var(--ink)", 2: "var(--ink-2)" },
+        canvas: "var(--canvas)",
+        surface: { DEFAULT: "var(--surface)", 2: "var(--surface-2)", 3: "var(--surface-3)" },
+        line: { DEFAULT: "var(--line)", 2: "var(--line-2)", control: "var(--line-control)" },
+        // Existing utility names share the corporate neutral ramp.
+        slate: neutral,
+        gray: neutral,
+        neutral,
+        white: "var(--surface)",
+        success: { DEFAULT: "var(--success)", light: "var(--success-light)" },
+        danger: { DEFAULT: "var(--danger)", light: "var(--danger-light)" },
+        warning: { DEFAULT: "var(--warning)", light: "var(--warning-light)" },
+        info: { DEFAULT: "var(--info)", light: "var(--info-light)" },
       },
       fontFamily: {
         display: ["Inter", "Sarabun", "Segoe UI", "system-ui", "sans-serif"],
@@ -102,7 +72,7 @@ export default {
         lg: "var(--radius-lg)",
         xl: "var(--radius-xl)",
         "2xl": "var(--radius-2xl)",
-        full: "9999px",
+        full: "var(--radius-sm)",
       },
       transitionDuration: {
         DEFAULT: "200ms",

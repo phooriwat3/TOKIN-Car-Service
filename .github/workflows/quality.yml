@@ -34,16 +34,19 @@ jobs:
       - name: Verify dependency tree
         run: npm ls --omit=dev
 
-      - name: Run unit tests
-        run: npm test
-
-      - name: Type-check and build
+      - name: Type-check, unit test and build
         env:
           # Prerendered shared pages initialize the Supabase client during the build.
           # These public placeholders are used only by this CI step.
           NEXT_PUBLIC_SUPABASE_URL: https://ci-build-placeholder.supabase.co
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ci-build-placeholder
         run: npm run verify
+
+      - name: Install Chromium for browser tests
+        run: npx playwright install --with-deps --no-shell chromium
+
+      - name: Run browser smoke tests
+        run: npm run test:e2e
 
   backend:
     name: .NET unit and API tests

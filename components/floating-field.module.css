@@ -1,0 +1,173 @@
+.frame {
+  --field-height: 48px;
+  --field-inset: 14px;
+  --field-top: 7px;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  padding-top: var(--field-top);
+}
+
+.compact {
+  --field-height: 38px;
+}
+
+.withIcon {
+  --field-inset: 40px;
+}
+
+.control {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--field-height);
+  padding: 0 var(--field-end, 14px) 0 var(--field-inset);
+  border: 1px solid var(--field-border, var(--line-2));
+  border-radius: var(--radius-md);
+  background: var(--field-surface, var(--canvas));
+  color: var(--field-text, var(--ink));
+  font-size: 16px;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.compact .control {
+  font-size: 13px;
+}
+
+.control:is(input[type="date"], input[type="time"], input[type="datetime-local"], input[type="month"], input[type="week"]) {
+  padding-right: 10px;
+}
+
+select.control:not([multiple]) {
+  appearance: none;
+  padding-inline-end: 36px;
+}
+
+.frame:has(> select.control:not([multiple]))::after {
+  content: "";
+  position: absolute;
+  top: calc(var(--field-top) + var(--field-height) / 2);
+  inset-inline-end: 15px;
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid var(--text-secondary);
+  border-bottom: 1.5px solid var(--text-secondary);
+  transform: translateY(-70%) rotate(45deg);
+  pointer-events: none;
+}
+
+.control:is(textarea, select[multiple]) {
+  min-height: 96px;
+  padding-block: 12px;
+  line-height: 24px;
+}
+
+.control:focus {
+  border-color: var(--focus);
+  outline: none;
+  box-shadow: 0 0 0 1px var(--focus);
+}
+
+.control[aria-invalid="true"] {
+  --field-border: var(--danger);
+  --focus: var(--danger);
+}
+
+.control:disabled {
+  background: var(--surface-3);
+  color: var(--text-secondary);
+  cursor: not-allowed;
+}
+
+.control::placeholder {
+  color: var(--text-secondary);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.control:focus::placeholder {
+  opacity: 1;
+}
+
+.control[data-empty-date]:not(:focus),
+select.control:not([multiple], :focus):has(option[value=""]:checked) {
+  color: transparent;
+}
+
+.control[data-empty-date]:not(:focus)::-webkit-datetime-edit {
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+
+.control option {
+  color: var(--ink);
+}
+
+.label {
+  position: absolute;
+  z-index: 1;
+  inset-inline-start: calc(var(--field-inset) - 4px);
+  top: calc(var(--field-top) + var(--field-height) / 2);
+  max-width: calc(100% - var(--field-inset) - 25px);
+  padding-inline: 4px;
+  transform: translateY(-50%);
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: text;
+  transition: top 150ms ease, inset-inline-start 150ms ease, font-size 150ms ease, color 150ms ease;
+}
+
+.label > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compact .label {
+  font-size: 13px;
+}
+
+.control:is(:focus, :autofill, select[multiple]) + .label,
+.control:is(input, textarea):not([data-empty-date], :placeholder-shown, [type="file"]) + .label,
+select.control:has(option:checked:not([value=""])) + .label {
+  top: var(--field-top);
+  inset-inline-start: 10px;
+  max-width: calc(100% - 25px);
+  background: linear-gradient(transparent 40%, var(--field-surface, var(--canvas)) 40%);
+  font-size: 12px;
+}
+
+.control:focus + .label {
+  color: var(--brand-700);
+}
+
+.control[aria-invalid="true"] + .label {
+  color: var(--danger);
+}
+
+.icon {
+  position: absolute;
+  top: calc(var(--field-top) + var(--field-height) / 2);
+  inset-inline-start: 14px;
+  display: flex;
+  align-items: center;
+  transform: translateY(-50%);
+  color: var(--brand-700);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .control, .control::placeholder, .label {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .control:focus {
+    outline: 2px solid Highlight;
+    outline-offset: 1px;
+  }
+}

@@ -1,5 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
+const localUrl = "http://127.0.0.1:3100";
+const targetUrl = process.env.BASE_URL;
+
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
@@ -8,22 +11,28 @@ export default defineConfig({
   workers: process.env.CI ? 1 : undefined,
   reporter: [["list"], ["html", { open: "never" }]],
   use: {
-    baseURL: process.env.BASE_URL || "http://localhost:3000",
+    baseURL: targetUrl || localUrl,
     trace: "on-first-retry",
     screenshot: "only-on-failure",
   },
   projects: [
     {
       name: "chromium",
-      use: { ...devices["Desktop Chrome"] },
+      use: { ...devices["Desktop Chrome"], channel: "chromium" },
     },
   ],
-  webServer: process.env.CI
-    ? {
-        command: "npm run start",
-        url: "http://localhost:3000",
+  webServer: targetUrl
+    ? undefined
+    : {
+        command: "npm run dev -- --hostname 127.0.0.1 --port 3100",
+        url: `${localUrl}/request/car-service`,
         reuseExistingServer: false,
         timeout: 120 * 1000,
-      }
-    : undefined,
+        env: {
+          CAR_SERVICE_BACKEND: "supabase",
+          NEXT_PUBLIC_ENABLE_DEMO_MODE: "true",
+          NEXT_PUBLIC_SUPABASE_URL: "",
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "",
+        },
+      },
 });

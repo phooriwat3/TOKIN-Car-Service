@@ -5,9 +5,10 @@ import Link from "next/link";
 import { createPortal } from "react-dom";
 import { Clock, TrendingDown, TrendingUp } from "lucide-react";
 import { cn } from "@/lib/utils";
+import styles from "./floating-field.module.css";
 
 const buttonFocusRing =
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/50 focus-visible:ring-offset-2";
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2";
 
 /* ─── Button ─── */
 export const Button = React.forwardRef<
@@ -21,19 +22,19 @@ export const Button = React.forwardRef<
     <button
       ref={ref}
       className={cn(
-        "inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition-[background-color,border-color,color,box-shadow,transform] duration-150 disabled:cursor-not-allowed disabled:opacity-50 select-none active:translate-y-px",
+        "inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:border-line disabled:bg-surface-3 disabled:text-gray-500 select-none",
         buttonFocusRing,
         size === "sm" && "h-9 px-3 text-xs",
         size === "md" && "h-10 px-4 text-sm",
         size === "lg" && "h-11 px-5 text-sm",
         variant === "primary" &&
-          "bg-brand-500 text-white shadow-btn hover:bg-brand-600 active:bg-brand-700",
+          "bg-brand-600 text-white hover:bg-brand-700 active:bg-brand-800",
         variant === "secondary" &&
-          "border border-slate-200 bg-white text-slate-700 shadow-xs hover:border-slate-300 hover:bg-slate-50",
+          "border border-line-2 bg-white text-ink hover:border-gray-400 hover:bg-surface-2",
         variant === "outline" &&
-          "border border-brand-400 text-brand-500 hover:bg-brand-50",
+          "border border-brand-600 text-brand-700 hover:bg-brand-50",
         variant === "danger" &&
-          "bg-danger text-white shadow-xs hover:bg-red-700",
+          "bg-danger text-white hover:bg-red-800",
         variant === "ghost" &&
           "text-slate-600 hover:bg-slate-100 hover:text-ink",
         className,
@@ -52,7 +53,7 @@ export const Card = React.forwardRef<
   <div
     ref={ref}
     className={cn(
-      "rounded-xl border border-slate-200/90 bg-white shadow-card transition-[border-color,box-shadow,transform] duration-200",
+      "rounded-lg border border-line bg-white transition-colors duration-150",
       className,
     )}
     {...p}
@@ -67,7 +68,7 @@ export const CardHover = React.forwardRef<
   <div
     ref={ref}
     className={cn(
-      "rounded-xl border border-slate-200/90 bg-white shadow-card transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-card-hover",
+      "rounded-xl border border-line bg-white shadow-card transition-colors duration-200 hover:border-brand-400",
       className,
     )}
     {...p}
@@ -75,67 +76,106 @@ export const CardHover = React.forwardRef<
 ));
 CardHover.displayName = "CardHover";
 
+type FieldContextValue = {
+  label: React.ReactNode;
+  icon?: React.ReactNode;
+  errorId?: string;
+  compact?: boolean;
+};
+
+const FieldContext = React.createContext<FieldContextValue | null>(null);
+
+function useFieldControl(props: { id?: string; "aria-describedby"?: string; "aria-invalid"?: React.AriaAttributes["aria-invalid"] }) {
+  const field = React.useContext(FieldContext);
+  const generatedId = React.useId();
+  const id = props.id ?? (field ? generatedId : undefined);
+  return {
+    field,
+    id,
+    describedBy: [props["aria-describedby"], field?.errorId].filter(Boolean).join(" ") || undefined,
+    invalid: props["aria-invalid"] ?? (field?.errorId ? true : undefined),
+  };
+}
+
+function FloatingControl({ field, id, children }: { field: FieldContextValue | null; id?: string; children: React.ReactNode }) {
+  if (!field) return children;
+  return (
+    <div className={cn(styles.frame, field.icon && styles.withIcon, field.compact && styles.compact)}>
+      {children}
+      <label htmlFor={id} className={styles.label}><span>{field.label}</span></label>
+      {field.icon && <span aria-hidden="true" className={styles.icon}>{field.icon}</span>}
+    </div>
+  );
+}
+
+const controlStyles = "h-11 w-full rounded-md border border-line-control bg-white px-3.5 text-sm text-ink outline-none transition-colors duration-150 focus:border-brand-600 focus:ring-1 focus:ring-brand-600 aria-invalid:border-danger disabled:cursor-not-allowed disabled:border-line-2 disabled:bg-surface-2 disabled:text-gray-500";
+
 /* ─── Input ─── */
 export const Input = React.forwardRef<
   HTMLInputElement,
   React.InputHTMLAttributes<HTMLInputElement>
->(({ className, ...p }, ref) => (
-  <input
-    ref={ref}
-    className={cn(
-      "h-11 w-full rounded-md border border-slate-300 bg-white px-3.5 text-sm text-ink placeholder:text-slate-400",
-      "outline-none transition-all duration-150",
-      "focus:border-brand-400 focus:ring-[3px] focus:ring-brand-400/12",
-      "disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400",
-      className,
-    )}
-    {...p}
-  />
-));
+>(({ className, placeholder, onInput, ...p }, ref) => {
+  const { field, id, describedBy, invalid } = useFieldControl(p);
+  const nativeDateOrTime = ["date", "datetime-local", "month", "time", "week"].includes(p.type ?? "");
+
+  return (
+    <FloatingControl field={field} id={id}>
+      <input
+        {...p}
+        ref={ref}
+        id={id}
+        aria-describedby={describedBy}
+        aria-invalid={invalid}
+        placeholder={placeholder ?? (field && !nativeDateOrTime ? " " : undefined)}
+        data-empty-date={field && nativeDateOrTime && String(p.value ?? p.defaultValue ?? "") === "" ? "" : undefined}
+        onInput={(event) => {
+          if (field && nativeDateOrTime && p.value === undefined) {
+            event.currentTarget.toggleAttribute("data-empty-date", event.currentTarget.value === "");
+          }
+          onInput?.(event);
+        }}
+        className={cn(field ? styles.control : controlStyles, !field && "placeholder:text-gray-500", className)}
+      />
+    </FloatingControl>
+  );
+});
 Input.displayName = "Input";
 
 /* ─── Select ─── */
 export const Select = React.forwardRef<
   HTMLSelectElement,
   React.SelectHTMLAttributes<HTMLSelectElement>
->(({ className, ...p }, ref) => (
-  <select
-    ref={ref}
-    className={cn(
-      "h-11 w-full rounded-md border border-slate-300 bg-white px-3.5 text-sm text-ink",
-      "outline-none transition-all duration-150",
-      "focus:border-brand-400 focus:ring-[3px] focus:ring-brand-400/12",
-      "disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400",
-      className,
-    )}
-    {...p}
-  />
-));
+>(({ className, ...p }, ref) => {
+  const { field, id, describedBy, invalid } = useFieldControl(p);
+  return (
+    <FloatingControl field={field} id={id}>
+      <select {...p} ref={ref} id={id} aria-describedby={describedBy} aria-invalid={invalid}
+        className={cn(field ? styles.control : controlStyles, className)} />
+    </FloatingControl>
+  );
+});
 Select.displayName = "Select";
 
 /* ─── Textarea ─── */
 export const Textarea = React.forwardRef<
   HTMLTextAreaElement,
   React.TextareaHTMLAttributes<HTMLTextAreaElement>
->(({ className, ...p }, ref) => (
-  <textarea
-    ref={ref}
-    className={cn(
-      "min-h-28 w-full rounded-md border border-slate-300 bg-white px-3.5 py-3 text-sm leading-6 text-ink placeholder:text-slate-400",
-      "outline-none transition-all duration-150",
-      "focus:border-brand-400 focus:ring-[3px] focus:ring-brand-400/12",
-      "disabled:cursor-not-allowed disabled:bg-slate-50",
-      className,
-    )}
-    {...p}
-  />
-));
+>(({ className, placeholder, ...p }, ref) => {
+  const { field, id, describedBy, invalid } = useFieldControl(p);
+  return (
+    <FloatingControl field={field} id={id}>
+      <textarea {...p} ref={ref} id={id} aria-describedby={describedBy} aria-invalid={invalid}
+        placeholder={placeholder ?? (field ? " " : undefined)}
+        className={cn(field ? styles.control : `${controlStyles} h-auto min-h-28 py-3 leading-6 placeholder:text-gray-500`, className)} />
+    </FloatingControl>
+  );
+});
 Textarea.displayName = "Textarea";
 
 /* ─── Field ─── */
 export function DualLabel({ en, th }: { en: string; th: string }) {
   return (
-    <span className="inline-flex items-baseline gap-1.5">
+    <span className="inline-flex flex-wrap items-baseline gap-x-1.5">
       <span className="font-semibold text-slate-800">{en}</span>
       <span className="text-[12px] font-normal text-slate-500">({th})</span>
     </span>
@@ -145,60 +185,57 @@ export function Field({
   label,
   error,
   children,
+  icon,
+  compact,
+  className,
 }: {
   label: React.ReactNode;
   error?: string;
   children: React.ReactNode;
+  icon?: React.ReactNode;
+  compact?: boolean;
+  className?: string;
 }) {
+  const id = React.useId();
+  const errorId = error ? id : undefined;
   return (
-    <label className="block space-y-1.5">
-      <span className="block text-[13px] font-medium text-slate-700">{label}</span>
-      {children}
-      {error && (
-        <span className="flex items-center gap-1 text-xs text-danger">
-          <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor">
-            <path d="M6 1a5 5 0 1 0 0 10A5 5 0 0 0 6 1Zm.5 7.5h-1v-1h1v1Zm0-2h-1V3.5h1V6.5Z" />
-          </svg>
-          {error}
-        </span>
-      )}
-    </label>
+    <FieldContext.Provider value={{ label, icon, errorId, compact }}>
+      <div className={cn("min-w-0", className)}>
+        {children}
+        {error && <p id={errorId} className="mt-1.5 text-xs text-danger">{error}</p>}
+      </div>
+    </FieldContext.Provider>
   );
 }
 
 /* ─── Badge ─── */
 const badgeVariants: Record<string, string> = {
-  pending_requester_confirmation: "bg-blue-50 text-blue-700 border-blue-200/70",
+  pending_requester_confirmation: "bg-amber-50 text-amber-900 border-amber-200",
   completed: "bg-emerald-50 text-emerald-700 border-emerald-200/70",
   rejected: "bg-red-50 text-red-700 border-red-200/70",
   cancelled: "bg-slate-100 text-slate-600 border-slate-200/70",
-  pending_approval: "bg-amber-50 text-amber-700 border-amber-200/70",
-  pending_ot_verification: "bg-sky-50 text-sky-700 border-sky-200/70",
-  changes_requested: "bg-orange-50 text-orange-700 border-orange-200/70",
-  approved: "bg-brand-50 text-brand-600 border-brand-200/70",
-  assigned: "bg-violet-50 text-violet-700 border-violet-200/70",
-  in_progress: "bg-indigo-50 text-indigo-700 border-indigo-200/70",
+  pending_approval: "bg-amber-50 text-amber-900 border-amber-200",
+  pending_ot_verification: "bg-amber-50 text-amber-900 border-amber-200",
+  changes_requested: "bg-amber-50 text-amber-900 border-amber-200",
+  approved: "bg-emerald-50 text-emerald-800 border-emerald-200",
+  assigned: "bg-surface-2 text-ink border-line",
+  scheduled: "bg-surface-2 text-ink border-line",
+  in_progress: "bg-brand-50 text-brand-800 border-brand-200",
 };
 
 const badgeDotColors: Record<string, string> = {
-  pending_requester_confirmation: "bg-blue-500",
+  pending_requester_confirmation: "bg-warning",
   completed: "bg-emerald-500",
   rejected: "bg-red-500",
   cancelled: "bg-slate-400",
-  pending_approval: "bg-amber-500",
-  pending_ot_verification: "bg-sky-500",
-  changes_requested: "bg-orange-500",
-  approved: "bg-brand-500",
-  assigned: "bg-violet-500",
-  in_progress: "bg-indigo-500",
+  pending_approval: "bg-warning",
+  pending_ot_verification: "bg-warning",
+  changes_requested: "bg-warning",
+  approved: "bg-success",
+  assigned: "bg-gray-500",
+  scheduled: "bg-gray-500",
+  in_progress: "bg-brand-600",
 };
-
-const pulseStatuses = new Set([
-  "in_progress",
-  "pending_requester_confirmation",
-  "pending_approval",
-  "pending_ot_verification",
-]);
 
 export function Badge({
   children,
@@ -211,12 +248,11 @@ export function Badge({
     (status && badgeVariants[status]) ||
     "bg-slate-100 text-slate-600 border-slate-200/70";
   const dotColor = (status && badgeDotColors[status]) || "bg-slate-400";
-  const pulse = status ? pulseStatuses.has(status) : false;
 
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium leading-none",
+        "inline-flex max-w-full items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium leading-tight",
         cls,
       )}
     >
@@ -224,7 +260,6 @@ export function Badge({
         className={cn(
           "h-1.5 w-1.5 shrink-0 rounded-full",
           dotColor,
-          pulse && "animate-pulse",
         )}
         aria-hidden="true"
       />
@@ -244,7 +279,7 @@ export function SectionLabel({
   return (
     <p
       className={cn(
-        "text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400",
+        "text-xs font-semibold tracking-wide text-gray-600",
         className,
       )}
     >
@@ -273,7 +308,7 @@ export function Stat({
   const card = (
     <div
       className={cn(
-        "relative overflow-hidden rounded-xl border border-slate-200 bg-white p-5 pt-6 shadow-card transition-all duration-150 before:absolute before:inset-x-0 before:top-0 before:h-1 before:bg-gradient-to-r before:from-brand-600 before:via-brand-500 before:to-amber-400",
+        "rounded-xl border border-line bg-white p-5 pt-6 transition-colors duration-150",
         href && "hover:border-slate-300 hover:shadow-sm cursor-pointer",
         className,
       )}
@@ -289,7 +324,7 @@ export function Stat({
     return (
       <Link
         href={href}
-        className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/20 rounded-xl"
+        className="block rounded-xl focus-visible:outline-2 focus-visible:outline-brand-600"
       >
         {card}
       </Link>
@@ -435,7 +470,11 @@ export function WeeklyHoursInput({
   const isWarning = h >= 5500 && h < 6000; // approaching limit → amber
 
   return (
-    <div className={cn("relative", className)}>
+    <div className={cn("relative [--field-end:48px]", className)} style={isMax
+      ? { "--field-border": "var(--danger)", "--field-surface": "var(--danger-light)", "--field-text": "var(--danger)" } as React.CSSProperties
+      : isWarning
+        ? { "--field-border": "var(--accent-500)", "--field-surface": "var(--warning-light)", "--field-text": "var(--accent-600)" } as React.CSSProperties
+        : undefined}>
       {/* Hidden number for native required validation */}
       {required && (
         <input
@@ -448,7 +487,7 @@ export function WeeklyHoursInput({
           onChange={() => {}}
         />
       )}
-      <input
+      <Input
         id={id}
         type="text"
         inputMode="numeric"
@@ -473,7 +512,7 @@ export function WeeklyHoursInput({
       <span
         aria-hidden="true"
         className={cn(
-          "pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs font-medium",
+          "pointer-events-none absolute bottom-0 right-3 top-[7px] flex items-center text-xs font-medium",
           isMax
             ? "text-red-400"
             : isWarning
@@ -702,7 +741,7 @@ function DesktopTimeWheelPicker({
 
   return (
     <div className="relative space-y-1.5" ref={containerRef}>
-      <div className="relative flex items-center">
+      <div className="relative flex items-center [--field-end:42px]">
         <Input
           id={id}
           type="text"
@@ -724,7 +763,7 @@ function DesktopTimeWheelPicker({
           type="button"
           disabled={disabled}
           onClick={() => setOpen((prev) => !prev)}
-          className="absolute right-2 flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors"
+          className="absolute bottom-2.5 right-2 flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors"
           title="Select time (24-hour)"
         >
           <Clock size={15} />

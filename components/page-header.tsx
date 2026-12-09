@@ -12,21 +12,19 @@ export function PageHeader({
   action?: ReactNode;
 }) {
   return (
-    <section className="relative mb-7 overflow-hidden rounded-2xl bg-gradient-to-r from-brand-950 via-brand-900 to-brand-700 px-5 py-6 text-white shadow-lg sm:flex sm:items-end sm:justify-between sm:gap-6 sm:px-7 sm:py-7">
-      <div className="pointer-events-none absolute -right-12 -top-20 h-56 w-56 rounded-full border-[36px] border-white/[0.04]" aria-hidden="true" />
-      <div className="pointer-events-none absolute bottom-0 left-0 h-1 w-24 bg-amber-400" aria-hidden="true" />
-      <div className="relative min-w-0">
+    <header className="mb-5 flex min-w-0 flex-col items-start gap-4 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
+      <div className="min-w-0">
         {eyebrow && (
-          <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.16em] text-amber-300">
+          <p className="mb-1 text-xs font-semibold text-brand-700">
             {eyebrow}
           </p>
         )}
-        <h1 className="font-display text-[26px] font-extrabold leading-tight tracking-[-0.025em] text-white sm:text-[32px]">
+        <h1 className="break-words text-2xl font-bold leading-tight tracking-tight text-ink sm:text-[30px]">
           {title}
         </h1>
-        <p className="mt-2 max-w-3xl text-sm leading-6 text-brand-100">{description}</p>
+        <p className="mt-1.5 max-w-3xl text-sm leading-5 text-slate-600">{description}</p>
       </div>
-      {action && <div className="relative mt-5 flex w-full flex-shrink-0 sm:mt-0 sm:w-auto">{action}</div>}
-    </section>
+      {action && <div className="flex max-w-full flex-wrap items-center gap-2 sm:shrink-0">{action}</div>}
+    </header>
   );
 }
