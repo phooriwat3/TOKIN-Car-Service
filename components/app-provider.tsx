@@ -9,6 +9,7 @@ import type { PlanningDay, PlanningRun } from "@/lib/transport-planning";
 import { demoOrderCommand } from "@/lib/demo-transport-orders";
 import type { TransportOrder, OrderCommand } from "@/lib/transport-orders";
 import { seedData, demoUsers } from "@/lib/mock-data";
+import { withUatDemoData } from "@/lib/uat-demo-data";
 import type {
   AppData,
   Booking,
@@ -18,7 +19,7 @@ import type {
   User,
   Vehicle,
 } from "@/lib/types";
-import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
+import { createClient, isDemoModeEnabled, isSupabaseConfigured } from "@/lib/supabase/client";
 import {
   deleteAllBookings as persistDeleteAllBookings,
   deleteAllFleetResources as persistDeleteAllFleetResources,
@@ -61,7 +62,9 @@ type Ctx = {
 };
 
 const AppContext = createContext<Ctx | null>(null);
-const DATA_KEY = "csrs-mvp-data";
+const uatDemoEnabled = isDemoModeEnabled && !isSupabaseConfigured && process.env.NEXT_PUBLIC_ENABLE_UAT_FIXTURES === "true";
+const demoSeed = () => uatDemoEnabled ? withUatDemoData(seedData) : seedData;
+const DATA_KEY = uatDemoEnabled ? "csrs-uat-data-v1" : "csrs-mvp-data";
 const ROLE_KEY = "csrs-role";
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
@@ -83,7 +86,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!supabase) {
       try {
         const saved = localStorage.getItem(DATA_KEY);
-        setData(snapshotLegacyTrips(saved ? JSON.parse(saved) : seedData));
+        setData(snapshotLegacyTrips(saved ? JSON.parse(saved) : demoSeed()));
         const savedRole = localStorage.getItem(ROLE_KEY) as Role | null;
         if (savedRole && savedRole !== "approver") {
           setRoleState(savedRole);
@@ -336,7 +339,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const reset = () => {
     if (supabase) return;
-    setData(snapshotLegacyTrips(seedData));
+    setData(snapshotLegacyTrips(demoSeed()));
     localStorage.removeItem(DATA_KEY);
   };
 
