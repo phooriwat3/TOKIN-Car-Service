@@ -1,0 +1,21 @@
+[Unit]
+Description=TOKIN Transport isolated pilot frontend
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tokin-pilot
+Group=tokin-pilot
+WorkingDirectory=/srv/tokin-pilot/current
+EnvironmentFile=/etc/tokin-pilot/frontend.env
+ExecStart=/usr/bin/node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3080
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
