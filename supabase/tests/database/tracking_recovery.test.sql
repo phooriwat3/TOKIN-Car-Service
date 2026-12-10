@@ -5,8 +5,8 @@ select plan(9);
 
 insert into auth.users(id, email, email_confirmed_at, raw_user_meta_data)
 values
-  ('70000000-0000-4000-8000-000000000001', 'queue-owner@example.invalid', now(), '{"full_name":"Queue Owner"}'),
-  ('70000000-0000-4000-8000-000000000002', 'queue-other@example.invalid', now(), '{"full_name":"Queue Reviewer"}');
+  ('70000000-0000-4000-8000-000000000001', 'queue-owner@example.invalid', now(), '{"full_name":"Queue Owner","employee_id":"UAT-RECOVERY-OWNER"}'),
+  ('70000000-0000-4000-8000-000000000002', 'queue-other@example.invalid', now(), '{"full_name":"Queue Reviewer","employee_id":"UAT-RECOVERY-OTHER"}');
 
 update public.profiles set is_active = true where id in
   ('70000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000002');
