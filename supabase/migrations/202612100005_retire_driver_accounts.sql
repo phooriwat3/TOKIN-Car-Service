@@ -52,7 +52,7 @@ revoke all on function public.booking_fleet_display() from public,anon,authentic
 grant execute on function public.booking_fleet_display() to authenticated;
 
 revoke execute on function public.accept_assignment(uuid), public.start_trip(uuid, timestamptz, numeric),
-  public.complete_trip(uuid, timestamptz, numeric, numeric, numeric, numeric, text), public.create_line_link_code()
+  public.complete_trip(uuid, timestamptz, numeric, numeric, numeric, numeric, text)
   from public, anon, authenticated;
 
 commit;
