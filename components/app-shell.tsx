@@ -13,8 +13,6 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
-  PanelLeftClose,
-  PanelLeftOpen,
   Plus,
   Settings2,
   X,
@@ -22,7 +20,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from './app-provider';
-import { Button, Field, Select } from './ui';
+import { Button } from './ui';
 import { cn } from '@/lib/utils';
 import { Role } from '@/lib/types';
 import { BrandLogo } from './brand';
@@ -42,10 +40,6 @@ const links: Record<Role, { href: string; label: string; icon: LucideIcon }[]> =
     { href: '/admin/service-providers', label: 'Service Providers', icon: Building2 },
     { href: '/admin/notifications', label: 'Notifications', icon: Bell },
   ],
-  driver: [
-    { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { href: '/driver/trips', label: 'Assigned trips', icon: CarFront },
-  ],
   finance: [
     { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { href: '/admin/reports', label: 'Billing & Reports', icon: BarChart3 },
@@ -64,7 +58,6 @@ const portalLabel: Record<Role, string> = {
   requester: 'Request Portal',
   approver: 'Approval by secure link',
   admin: 'Administration',
-  driver: 'Driver Portal',
   finance: 'Finance Portal',
   executive: 'Executive Portal',
   auditor: 'Audit & Compliance',
@@ -139,7 +132,7 @@ function WorkspaceNavigation({
 }
 
 export function AppShell({ children, sqlServer }: { children: React.ReactNode; sqlServer: boolean }) {
-  const { role, user, configured, authenticated, loading, dataReady, error, setRole, signOut } = useApp();
+  const { role, user, configured, authenticated, loading, dataReady, error, signOut } = useApp();
   const path = usePathname();
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
@@ -180,7 +173,7 @@ export function AppShell({ children, sqlServer }: { children: React.ReactNode; s
   ) return <>{children}</>;
   const loginPath = role === 'admin' ? '/admin/login' : '/request';
 
-  if (configured && loading)
+  if (!dataReady || (configured && loading))
     return (
       <div className="grid min-h-screen place-items-center bg-canvas text-sm text-slate-600">
         <div className="flex flex-col items-center gap-3 rounded-xl border border-slate-200 bg-white px-8 py-7 shadow-card">
@@ -215,7 +208,6 @@ export function AppShell({ children, sqlServer }: { children: React.ReactNode; s
     requester: '/bookings',
     approver: '/__retired_approver_portal__',
     admin: '/admin',
-    driver: '/driver',
     finance: '/admin/reports',
     executive: '/bookings',
     auditor: '/admin/advanced',
@@ -276,8 +268,20 @@ export function AppShell({ children, sqlServer }: { children: React.ReactNode; s
         aria-label={portalLabel[role]}
         className={cn('fixed inset-y-0 left-0 z-40 hidden flex-col border-r border-gray-200 bg-white lg:flex', collapsed ? 'w-16' : role === 'admin' ? 'w-48' : 'w-60')}
       >
-        <div className={cn('flex h-14 shrink-0 items-center border-b border-slate-200', collapsed ? 'justify-center' : 'px-4')}>
-          <BrandLogo compact collapsed={collapsed} />
+        <div className={cn('flex h-14 shrink-0 items-center border-b border-slate-200', collapsed ? 'justify-center' : role === 'admin' ? 'gap-2 px-2' : 'px-4')}>
+          {role === 'admin' && (
+            <button
+              type="button"
+              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              aria-expanded={!collapsed}
+              title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              className={iconButtonClass}
+              onClick={() => setCollapsed((current) => !current)}
+            >
+              <Menu size={20} aria-hidden="true" />
+            </button>
+          )}
+          {(!collapsed || role !== 'admin') && <BrandLogo compact collapsed={collapsed} />}
         </div>
         <WorkspaceNavigation role={role} activeHref={activeHref} collapsed={collapsed} sqlServer={sqlServer} />
         {account(!collapsed)}
@@ -317,43 +321,23 @@ export function AppShell({ children, sqlServer }: { children: React.ReactNode; s
             >
               <Menu size={20} aria-hidden="true" />
             </button>
-            <button
-              type="button"
-              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              className={cn(iconButtonClass, 'hidden lg:grid')}
-              onClick={() => setCollapsed((current) => !current)}
-            >
-              {collapsed ? <PanelLeftOpen size={18} aria-hidden="true" /> : <PanelLeftClose size={18} aria-hidden="true" />}
-            </button>
+            {role === 'admin' && <BrandLogo compact className="lg:hidden" />}
+            {role !== 'admin' && (
+              <button
+                type="button"
+                aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                className={cn(iconButtonClass, 'hidden lg:grid')}
+                onClick={() => setCollapsed((current) => !current)}
+              >
+                <Menu size={20} aria-hidden="true" />
+              </button>
+            )}
             <div className="flex min-w-0 items-center gap-2 text-sm">
               <span className="hidden shrink-0 text-slate-600 sm:inline">{portalLabel[role]}</span>
               <ChevronRight size={14} className="hidden shrink-0 text-slate-500 sm:block" aria-hidden="true" />
               <span className="truncate font-semibold text-ink">{currentPageLabel}</span>
             </div>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            {!configured && (
-              <>
-                <span className="hidden text-xs font-medium text-slate-600 sm:inline">Demo mode</span>
-                <Field label="Demo role" compact className="w-28">
-                  <Select
-                    aria-label="Switch demo role"
-                    value={role}
-                    onChange={(e) => {
-                      setRole(e.target.value as Role);
-                      router.push('/dashboard');
-                    }}
-                    className="font-semibold capitalize"
-                  >
-                    {(['requester', 'admin', 'driver'] as Role[]).map((r) => <option key={r}>{r}</option>)}
-                  </Select>
-                </Field>
-              </>
-            )}
-            <span title={user.fullName} className="grid size-8 place-items-center rounded-md bg-brand-50 text-xs font-semibold text-brand-800">
-              {getInitials(user.fullName)}
-            </span>
           </div>
         </header>
         <main className="mx-auto min-w-0 max-w-[1440px] px-4 py-5 sm:px-6 lg:py-6">

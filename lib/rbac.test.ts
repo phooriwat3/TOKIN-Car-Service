@@ -31,7 +31,6 @@ describe("Enterprise RBAC Permission Matrix", () => {
     it("enforces canDispatchVehicles for admin only", () => {
       expect(canDispatchVehicles("admin")).toBe(true);
       expect(canDispatchVehicles("approver")).toBe(false);
-      expect(canDispatchVehicles("driver")).toBe(false);
       expect(canDispatchVehicles("finance")).toBe(false);
     });
 
@@ -40,7 +39,6 @@ describe("Enterprise RBAC Permission Matrix", () => {
       expect(canAccessFinancialLedger("finance")).toBe(true);
       expect(canAccessFinancialLedger("approver")).toBe(false);
       expect(canAccessFinancialLedger("requester")).toBe(false);
-      expect(canAccessFinancialLedger("driver")).toBe(false);
     });
 
     it("enforces canAccessAuditLogs for admin and auditor", () => {

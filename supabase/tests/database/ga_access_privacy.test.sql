@@ -7,8 +7,8 @@ select ('18300000-0000-4000-8000-00000000000'||n)::uuid,'privacy-'||n||'@example
   jsonb_build_object('employee_id','PRIVACY-'||n,'full_name','Privacy Person '||n)
 from generate_series(1,6)n;
 update public.profiles set role=case employee_id when 'PRIVACY-1' then 'admin'
-  when 'PRIVACY-3' then 'driver' when 'PRIVACY-4' then 'approver' when 'PRIVACY-6' then 'admin'
-  else 'requester' end,is_active=employee_id<>'PRIVACY-6' where employee_id like 'PRIVACY-%';
+  when 'PRIVACY-4' then 'approver' when 'PRIVACY-6' then 'admin'
+  else 'requester' end,is_active=employee_id not in ('PRIVACY-3','PRIVACY-6') where employee_id like 'PRIVACY-%';
 insert into public.department_approvers(department_id,approver_id)
 select department_id,id from public.profiles where employee_id='PRIVACY-4' on conflict do nothing;
 insert into public.vehicles(id,license_plate,brand,model,vehicle_type,capacity,notes)
@@ -52,8 +52,8 @@ do $$ begin
 end $$;
 select set_config('request.jwt.claim.sub','18300000-0000-4000-8000-000000000003',true);
 do $$ begin
-  assert public.booking_fleet_display()#>>'{drivers,0,user_id}'=auth.uid()::text;
-  assert (select count(*) from public.overtime_employees)=1;
+  assert public.booking_fleet_display()='{"drivers":[],"vehicles":[]}'::jsonb;
+  assert (select count(*) from public.overtime_employees)=0;
 end $$;
 select set_config('request.jwt.claim.sub','18300000-0000-4000-8000-000000000004',true);
 do $$ begin assert (select count(*) from public.overtime_employees)=2; end $$;

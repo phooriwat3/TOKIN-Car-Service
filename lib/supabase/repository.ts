@@ -40,6 +40,8 @@ export async function loadProfile(supabase: SupabaseClient): Promise<User> {
     .single();
   throwIfError(error);
   const row = data as ProfileRow;
+  if (!["requester", "approver", "admin", "finance", "executive", "auditor"].includes(row.role))
+    throw new Error("This account has no supported transport role.");
   return {
     id: row.id,
     employeeId: row.employee_id,
@@ -163,12 +165,7 @@ export function mapBooking(row: any): Booking {
   };
 }
 
-export async function loadAppData(supabase: SupabaseClient): Promise<AppData> {
-  const [bookingsResult, vehiclesResult, driversResult, memoriesResult, assignedResources] = await Promise.all([
-    supabase
-      .from("bookings")
-      .select(
-        `
+const bookingDetailFields = `
       id,booking_no,requester_id,requester_name,requester_email,requester_employee_id,requester_department,
       status,request_type,approver_id,approver_name,approver_email,category,using_date,start_time,end_time,
       pickup_location,destination,purpose,num_passengers,meeting_point,with_staff,vehicle_type_pref,
@@ -185,9 +182,22 @@ export async function loadAppData(supabase: SupabaseClient): Promise<AppData> {
       vehicle_assignments(vehicle_id,driver_id,manual_transport_units,assigned_at,notes,driver_accepted),
       trip_logs(actual_time_out,actual_time_in,start_mileage,end_mileage,remarks),
       expenses(fuel_cost,toll_fee,parking_fee)
-    `,
-      )
-      .order("created_at", { ascending: false }),
+    `;
+
+export async function loadBooking(supabase: SupabaseClient, id: string) {
+  const { data, error } = await supabase.from("bookings").select(bookingDetailFields).eq("id", id).maybeSingle();
+  throwIfError(error);
+  return data ? mapBooking(data) : undefined;
+}
+
+export async function loadAppData(supabase: SupabaseClient, options: { omitBookings?: boolean; bookingId?: string } = {}): Promise<AppData> {
+  const focused = options.bookingId ? await loadBooking(supabase, options.bookingId) : undefined;
+  const list = supabase.from("bookings").select(bookingDetailFields).order("created_at", { ascending: false });
+  const bookings = options.omitBookings || (options.bookingId && !focused)
+    ? Promise.resolve({ data: [], error: null })
+    : focused ? list.eq("using_date", focused.usingDate).neq("id", focused.id) : list;
+  const [bookingsResult, vehiclesResult, driversResult, memoriesResult, assignedResources] = await Promise.all([
+    bookings,
     supabase.from("vehicles").select("id,license_plate,brand,model,vehicle_type,capacity,color,year,is_active,notes").order("license_plate"),
     supabase.from("drivers").select("id,user_id,employee_id,full_name,phone,license_number,license_expiry,is_active,notes").order("full_name"),
     supabase
@@ -203,7 +213,7 @@ export async function loadAppData(supabase: SupabaseClient): Promise<AppData> {
   throwIfError(assignedResources.error);
 
   return {
-    bookings: (bookingsResult.data ?? []).map(mapBooking),
+    bookings: [...(focused ? [focused] : []), ...(bookingsResult.data ?? []).map(mapBooking)],
     vehicles: [...(vehiclesResult.data ?? []), ...assignedResources.data.vehicles].map(
       (row: any): Vehicle => ({
         id: row.id,
@@ -285,8 +295,7 @@ export async function insertBooking(
     });
     throwIfError(error);
     if (!data) throw new Error("HR transport booking was not created.");
-    const refreshed = await loadAppData(supabase);
-    const created = refreshed.bookings.find((item) => item.id === data);
+    const created = await loadBooking(supabase, data);
     if (!created) throw new Error("Created HR transport booking was not found.");
     return created;
   }
@@ -371,8 +380,9 @@ export async function insertBooking(
     throwIfError(overtimeError);
   }
 
-  const refreshed = await loadAppData(supabase);
-  return refreshed.bookings.find((item) => item.id === data.id)!;
+  const created = await loadBooking(supabase, data.id);
+  if (!created) throw new Error("Created booking was not found.");
+  return created;
 }
 export async function persistAssignmentDraft(
   supabase: SupabaseClient,
@@ -400,8 +410,6 @@ export async function persistBookingUpdate(
       p_action: patch.approval.action,
       p_comments: patch.approval.comments,
     });
-  } else if (patch.assignment && patch.assignment.accepted) {
-    result = await supabase.rpc("accept_assignment", { p_booking_id: id });
   } else if (patch.assignment) {
     result = patch.assignment.manualTransportUnits?.length
       ? await supabase.rpc("assign_booking_manual", {
@@ -412,7 +420,7 @@ export async function persistBookingUpdate(
       : await supabase.rpc("assign_booking", {
           p_booking_id: id,
           p_vehicle_id: patch.assignment.vehicleId,
-          p_driver_id: patch.assignment.driverId,
+          p_driver_id: patch.assignment.driverId ?? null,
           p_notes: patch.assignment.notes ?? null,
         });
     if (patch.overtimeEmployees?.length) {
@@ -433,24 +441,6 @@ export async function persistBookingUpdate(
       p_booking_id: id,
       p_result: patch.otVerificationStatus,
       p_note: patch.otVerificationNote ?? null,
-    });
-  } else if (patch.status === "in_progress" && patch.tripLog) {
-    result = await supabase.rpc("start_trip", {
-      p_booking_id: id,
-      p_actual_time_out: patch.tripLog.actualTimeOut
-        ? new Date(patch.tripLog.actualTimeOut).toISOString()
-        : null,
-      p_start_mileage: patch.tripLog.startMileage,
-    });
-  } else if (patch.status === "completed" && patch.tripLog) {
-    result = await supabase.rpc("complete_trip", {
-      p_booking_id: id,
-      p_actual_time_in: patch.tripLog.actualTimeIn,
-      p_end_mileage: patch.tripLog.endMileage,
-      p_fuel_cost: patch.tripLog.fuelCost,
-      p_toll_fee: patch.tripLog.tollFee,
-      p_parking_fee: patch.tripLog.parkingFee,
-      p_remarks: patch.tripLog.remarks ?? null,
     });
   } else if (patch.status === "cancelled") {
     result = await supabase.rpc("admin_cancel_booking", {
@@ -496,7 +486,6 @@ export async function persistVehicle(
 
 export async function persistDriver(supabase: SupabaseClient, driver: Driver) {
   const payload = {
-    user_id: driver.userId ?? null,
     employee_id: driver.employeeId,
     full_name: driver.fullName,
     phone: driver.phone,

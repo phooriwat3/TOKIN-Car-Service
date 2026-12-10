@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Badge, Button, Card, Field, Textarea } from "@/components/ui";
+import { FormFeedback } from "./ga-feedback";
 
 type Item = { id: string; requestNo: string; requesterName: string; usingDate: string;
   startTime: string; verificationStatus: string; revisionNumber: number };
@@ -83,8 +84,8 @@ export default function SqlGaOtVerification() {
         <Link href="/admin/bookings"><Button type="button" variant="outline">Other trips</Button></Link>
         <Button type="button" variant="outline" onClick={() => void refresh()}>Refresh</Button></div>
     </div>
-    {error && <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error} {error.includes("Sign in") && <Link className="underline" href="/admin/login">Open login</Link>}</p>}
-    {notice && <p role="status" className="rounded-md border border-green-200 bg-green-50 p-3 text-sm text-green-800">{notice}</p>}
+    {error && <FormFeedback error>{error} {error.includes("Sign in") && <Link className="underline" href="/admin/login">Open login</Link>}</FormFeedback>}
+    <FormFeedback>{notice}</FormFeedback>
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
       <Card className="p-4 sm:p-5"><h2 className="font-semibold text-ink">Awaiting verification ({total})</h2>
         {loading && <p className="mt-4 text-sm text-slate-600">Loading...</p>}

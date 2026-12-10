@@ -1,5 +1,6 @@
 "use client";
 import { BookingScheduleLink } from "./booking-schedule-link";
+import { FormFeedback } from "./ga-feedback";
 
 import { use, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Car, CheckCircle2, Clock3, Plus, SearchX, Trash2, Users, XCircle } from "lucide-react";
@@ -55,6 +56,12 @@ function AssignmentPlanner({ booking }: { booking: Booking }) {
   const id = booking.id;
   const { data, updateBooking, setTripDriver, configured } = useApp();
   const isOt = booking.requestType === "overtime";
+  useEffect(() => {
+    if (window.location.hash !== "#ot-verification") return;
+    const heading = document.getElementById("ot-verification");
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView({ block: "start" });
+  }, [booking.id]);
   const passengers = useMemo(() => {
     if (isOt) {
       return (booking.overtimeEmployees ?? [])
@@ -292,7 +299,7 @@ function AssignmentPlanner({ booking }: { booking: Booking }) {
             <div>
               <div className="flex items-center gap-2">
                 <Clock3 className="text-ink" size={20} />
-                <h2 className="text-lg font-bold text-ink">
+                <h2 id="ot-verification" tabIndex={-1} className="scroll-mt-24 text-lg font-bold text-ink">
                   Tiger Space OT verification
                 </h2>
               </div>
@@ -353,7 +360,7 @@ function AssignmentPlanner({ booking }: { booking: Booking }) {
               <p className="mt-1 text-sm text-gray-500">
                 Choose a vehicle for this service day. Add the trip driver when known.
               </p>
-              <BookingScheduleLink date={booking.usingDate} />
+              <BookingScheduleLink date={booking.usingDate} request={booking.id} />
             </div>
             <span
               className={`rounded-full px-3 py-1 text-xs font-semibold ${
@@ -523,9 +530,9 @@ function AssignmentPlanner({ booking }: { booking: Booking }) {
             ))}
           </div>
 
-          {duplicateVehicle && <p role="alert" className="mt-3 text-sm text-danger">Choose a different vehicle for each group of passengers.</p>}
-          {overCapacity && <p role="alert" className="mt-3 text-sm text-danger">The assigned passengers exceed the available seats.</p>}
-          {units.some(unit => unit.driverPhone.trim() && !unit.driverName.trim()) && <p role="alert" className="mt-3 text-sm text-danger">Enter a driver name with the phone number.</p>}
+          {duplicateVehicle && <FormFeedback error>Choose a different vehicle for each group of passengers.</FormFeedback>}
+          {overCapacity && <FormFeedback error>The assigned passengers exceed the available seats.</FormFeedback>}
+          {units.some(unit => unit.driverPhone.trim() && !unit.driverName.trim()) && <FormFeedback error>Enter a driver name with the phone number.</FormFeedback>}
           {message && (
             <p className="mt-4 rounded-lg border border-line bg-canvas p-3 text-sm font-medium text-ink">
               {message}

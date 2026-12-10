@@ -1,4 +1,4 @@
-export type Role = "requester" | "approver" | "admin" | "driver" | "finance" | "executive" | "auditor";
+export type Role = "requester" | "approver" | "admin" | "finance" | "executive" | "auditor";
 export type DataLifecycleStatus = "hot" | "cold" | "anonymized";
 export type BookingStatus =
   | "draft"

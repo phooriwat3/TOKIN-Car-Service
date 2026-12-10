@@ -95,14 +95,10 @@ export async function GET(request: Request) {
       .from("bookings")
       .select(
         `
-        *,
-        booking_passengers(*),
-        overtime_employees(*),
-        approvals(*),
-        vehicle_assignments(*),
-        assignment_drafts(*),
-        trip_logs(*),
-        expenses(*)
+        id,booking_no,requester_id,requester_name,requester_employee_id,requester_department,
+        status,request_type,category,using_date,start_time,end_time,pickup_location,destination,
+        num_passengers,created_at,request_origin,ot_verification_status,ot_verification_mode,
+        vehicle_assignments(vehicle_id,driver_id,manual_transport_units)
       `,
         { count: "exact" },
       );
@@ -134,13 +130,16 @@ export async function GET(request: Request) {
     }
 
     query = query
+      .order("ga_queue_priority")
       .order("using_date", { ascending: true })
       .order("start_time", { ascending: true })
+      .order("id")
       .range(offset, offset + limit - 1);
 
-    const [bookingResult, stageCounts] = await Promise.all([
+    const [bookingResult, stageCounts, departments] = await Promise.all([
       query,
       loadStageCounts(supabase),
+      supabase.from("departments").select("name").order("name"),
     ]);
 
     if (bookingResult.error) {
@@ -154,7 +153,14 @@ export async function GET(request: Request) {
     const totalPages = Math.max(1, Math.ceil(total / limit));
 
     return NextResponse.json({
-      data: (bookingResult.data ?? []).map(mapBooking),
+      data: (bookingResult.data ?? []).map((row) => {
+        const booking = mapBooking(row);
+        if (booking.assignment?.manualTransportUnits) {
+          booking.assignment.manualTransportUnits = booking.assignment.manualTransportUnits.map(unit =>
+            ({ ...unit, employeeIds: [], driverPhone: "" }));
+        }
+        return booking;
+      }),
       pagination: {
         page,
         limit,
@@ -162,8 +168,8 @@ export async function GET(request: Request) {
         totalPages,
         hasMore: page < totalPages,
       },
-      facets: { stages: stageCounts },
-    });
+      facets: { stages: stageCounts, departments: Array.from(new Set((departments.data ?? []).map(row => row.name as string))) },
+    }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (cause) {
     return NextResponse.json(
       {

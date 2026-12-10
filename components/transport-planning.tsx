@@ -13,6 +13,7 @@ import { PlanningRecommendations } from "./planning-recommendations";
 import { TransportOrders } from "./transport-orders";
 import { PlanningAssignmentDialog } from "./planning-assignment-dialog";
 import { Button, Card, Field, Input } from "./ui";
+import { FormFeedback, useGaConfirmation } from "./ga-feedback";
 
 type Draft = { version: number; runs: PlanningRun[] };
 type Extension = (context: { day: PlanningDay; runs: PlanningRun[]; change: (runs: PlanningRun[]) => void }) => ReactNode;
@@ -23,6 +24,9 @@ const hashes: Record<Tab, string> = {
 };
 
 const dragType = "application/x-tokin-riders";
+const groupKeyFor = (route: ReturnType<typeof groupPlanningPassengers>[number]) =>
+  route.destination && /^([01]\d|2[0-3]):[0-5]\d$/.test(route.firstDeparture)
+    ? JSON.stringify([route.destination, route.firstDeparture]) : route.firstKey;
 
 function issueFor(run: PlanningRun, runs: PlanningRun[], day: PlanningDay, vehicles: FleetVehicle[]) {
   const vehicle = vehicles.find(item => item.id === run.vehicleId);
@@ -43,8 +47,10 @@ function issueFor(run: PlanningRun, runs: PlanningRun[], day: PlanningDay, vehic
   return "";
 }
 
-export function TransportPlanning({ sqlServer, extension }: { sqlServer: boolean; extension?: Extension }) {
-  const [date, setDate] = useState(() => getBangkokDateString());
+export function TransportPlanning({ sqlServer, extension, initialDate, initialRequest }: {
+  sqlServer: boolean; extension?: Extension; initialDate?: string; initialRequest?: string;
+}) {
+  const [date, setDate] = useState(() => initialDate ?? getBangkokDateString());
   const [draft, setDraft] = useState<Draft>();
   const [selected, setSelected] = useState<string[]>([]);
   const [tab, setTab] = useState<Tab>("Passengers");
@@ -98,6 +104,7 @@ export function TransportPlanning({ sqlServer, extension }: { sqlServer: boolean
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const confirmation = useGaConfirmation();
   const planner = useTransportPlanning(sqlServer, date);
   const fleet = useFleet(sqlServer);
   const day = planner.day?.serviceDate === date ? planner.day : undefined;
@@ -105,6 +112,26 @@ export function TransportPlanning({ sqlServer, extension }: { sqlServer: boolean
   const passengers = day?.passengers ?? [];
   const assigned = new Set(runs.flatMap(run => run.passengerKeys));
   const available = passengers.filter(p => !assigned.has(p.key));
+  const appliedRequest = useRef(false);
+  useEffect(() => {
+    if (!day || !initialRequest || appliedRequest.current) return;
+    appliedRequest.current = true;
+    const requested = day.passengers.filter(passenger => passenger.bookingId === initialRequest);
+    const availableKeys = requested.filter(passenger => !day.runs.some(run => run.passengerKeys.includes(passenger.key)))
+      .map(passenger => passenger.key);
+    if (availableKeys.length) {
+      setSelected(availableKeys);
+      const unassigned = day.passengers.filter(passenger => !day.runs.some(run => run.passengerKeys.includes(passenger.key)));
+      const requestedGroups = groupPlanningPassengers(unassigned).filter(group => group.bookings.has(initialRequest));
+      setOpenGroups(Object.fromEntries(requestedGroups.map(group => [groupKeyFor(group), true])));
+    }
+    const run = day.runs.find(run => run.passengerKeys.some(key => key.startsWith(`${initialRequest}/`)));
+    if (!availableKeys.length && run) {
+      setOpenRun(run.id);
+      setFocusRun(run.id);
+      setTab("Runs");
+    }
+  }, [day, initialRequest]);
   const groups = groupPlanningPassengers(available);
   const issues = runs.map(run => day ? issueFor(run, runs, day, fleet.vehicles) : "");
   function change(next: PlanningRun[]) {
@@ -158,10 +185,14 @@ export function TransportPlanning({ sqlServer, extension }: { sqlServer: boolean
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to save the plan."); }
     finally { setSaving(false); }
   }
-  function discard() {
-    if (draft && !window.confirm("Discard the unsaved changes to this plan?")) return false;
-    setDraft(undefined); setSelected([]); setOpenRun(""); setOpenGroups({}); setDialogOpen(false); setError(""); setNotice("");
-    return true;
+  function discard(after: () => void) {
+    const discardDraft = () => {
+      setDraft(undefined); setSelected([]); setOpenRun(""); setOpenGroups({}); setDialogOpen(false); setError(""); setNotice("");
+      after();
+    };
+    if (!draft) { discardDraft(); return; }
+    confirmation.confirm({ title: "Discard unsaved plan?", message: "Your unsaved run and passenger changes will be lost.",
+      confirmLabel: "Discard changes", action: discardDraft, destructive: true });
   }
   function passengerRow(p: PlanningPassenger, inRun: boolean) {
     const checked = selected.includes(p.key);
@@ -243,12 +274,13 @@ export function TransportPlanning({ sqlServer, extension }: { sqlServer: boolean
     <PageHeader title="Transport Planning" description="Group passengers into vehicle runs for the service day."/>
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2"><div className="w-44">
       <Field label="Service date"><Input type="date" value={date} disabled={saving || planner.loading}
-        onChange={e => { if (e.target.value && e.target.value !== date && discard()) setDate(e.target.value); }}/></Field></div>
+        onChange={e => { const next = e.target.value; if (next && next !== date) discard(() => setDate(next)); }}/></Field></div>
       {day && <span className="text-sm text-slate-600">{available.length} unassigned · {assigned.size} planned</span>}
     </div>
-    {notice && <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800">{notice}</p>}
-    {(error || planner.error || fleet.error) && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{error || planner.error?.message || fleet.error?.message}
-      <button className="ml-2 underline" disabled={saving} onClick={() => { if (discard()) { void planner.refresh(); void fleet.retry(); } }}>Reload plan</button></p>}
+    <FormFeedback>{notice}</FormFeedback>
+    {(error || planner.error || fleet.error) && <FormFeedback error>{error || planner.error?.message || fleet.error?.message}
+      <Button variant="ghost" size="sm" disabled={saving} onClick={() => discard(() => { void planner.refresh(); void fleet.retry(); })}>Reload plan</Button></FormFeedback>}
+    {confirmation.dialog}
     {planner.loading && !day && <p role="status">Loading transport plan…</p>}
     {day && <>
       <div role="tablist" aria-label="Planning workspace" className="grid min-w-0 grid-cols-2 min-[375px]:grid-cols-[1fr_.65fr_1.45fr_.65fr] rounded-lg border border-line bg-white p-1 sm:inline-flex">
@@ -266,8 +298,7 @@ export function TransportPlanning({ sqlServer, extension }: { sqlServer: boolean
               {!available.length && <p className="rounded-md border border-line bg-white p-4 text-sm text-slate-600">No unassigned passengers for this day.</p>}
               {groups.map((route, index) => {
                 const bookings = Array.from(route.bookings.values());
-                const groupKey = route.destination && /^([01]\d|2[0-3]):[0-5]\d$/.test(route.firstDeparture)
-                  ? JSON.stringify([route.destination, route.firstDeparture]) : route.firstKey;
+                const groupKey = groupKeyFor(route);
                 const expanded = openGroups[groupKey] ?? index === 0;
                 const count = bookings.reduce((n, booking) => n + booking.length, 0);
                 const range = route.firstDeparture === route.lastDeparture ? route.firstDeparture : `${route.firstDeparture} – ${route.lastDeparture}`;
@@ -326,7 +357,7 @@ export function TransportPlanning({ sqlServer, extension }: { sqlServer: boolean
             {issueIndex >= 0 && <button type="button" id="plan-validation" className="break-words text-left text-xs text-amber-900 underline"
               onClick={() => showRun(runs[issueIndex].id)}>Run {issueIndex + 1} · {issues[issueIndex]}</button>}
           </div>
-          <Button variant="ghost" size="sm" className="ml-auto" disabled={saving} onClick={() => { if (discard()) void planner.refresh(); }}>Discard changes</Button>
+          <Button variant="ghost" size="sm" className="ml-auto" disabled={saving} onClick={() => discard(() => void planner.refresh())}>Discard changes</Button>
           <Button size="sm" disabled={saving || issueIndex >= 0} aria-describedby={issueIndex >= 0 ? "plan-validation" : undefined}
             onClick={() => void save()}>{saving ? "Saving…" : "Save plan"}</Button>
           <span className="sr-only" role="status">{issueIndex >= 0 ? `Run ${issueIndex + 1}. ${issues[issueIndex]}` : "Plan ready to save."}</span>

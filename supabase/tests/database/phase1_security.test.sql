@@ -31,13 +31,14 @@ from (
 ) as roles(role_id, role_name);
 
 update public.profiles p
-set role = split_part(p.email, '@', 1)
+set role = case when p.email = 'driver@tokin.test' then 'requester' else split_part(p.email, '@', 1) end,
+    is_active = p.email <> 'driver@tokin.test'
 where p.email like '%@tokin.test';
 
 select is(
   (select count(distinct role) from public.profiles where email like '%@tokin.test'),
-  7::bigint,
-  'all seven application roles are accepted by the database'
+  6::bigint,
+  'all six application roles are accepted by the database'
 );
 
 insert into public.archived_bookings (

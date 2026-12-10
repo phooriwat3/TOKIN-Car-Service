@@ -74,8 +74,9 @@ internal sealed class GaGatewayMiddleware(RequestDelegate next, IConfiguration c
         }
 
         await using var db = await factory.CreateDbContextAsync(context.RequestAborted);
+        var trackingRecovery = context.Request.Path == "/api/v1/employee/tracking-recovery";
         var actorId = await db.UserAccounts.AsNoTracking()
-            .Where(x => x.Email == email && x.IsActive && x.Role == UserRole.Admin)
+            .Where(x => x.Email == email && x.IsActive && (trackingRecovery || x.Role == UserRole.Admin))
             .Select(x => (Guid?)x.Id).SingleOrDefaultAsync(context.RequestAborted);
         if (!actorId.HasValue)
         {

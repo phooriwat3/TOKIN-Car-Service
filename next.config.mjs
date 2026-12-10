@@ -1,6 +1,10 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  ...(process.env.NEXT_PUBLIC_ENABLE_DEMO_MODE === "true" ? {
+    devIndicators: false,
+    experimental: { turbopackFileSystemCacheForDev: false },
+  } : {}),
   async headers() {
     return [
       {

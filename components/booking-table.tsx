@@ -47,6 +47,9 @@ import {
   AdminBatchAssignModal,
 } from "./admin-batch-assignment-modal";
 import { useBookingsQuery } from "@/lib/hooks/use-bookings-query";
+import { createClient } from "@/lib/supabase/client";
+import { loadBooking } from "@/lib/supabase/repository";
+import { bookingWorkspaceLinks } from "@/lib/ga-booking-workspace";
 import {
   bookingMatchesOperationalStage,
   countBookingsByOperationalStage,
@@ -136,7 +139,9 @@ export function BookingTable({
 
   // Selection & Modal States
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [batchModalOpen, setBatchModalOpen] = useState(false);
+  const [batchDetails, setBatchDetails] = useState<Booking[] | null>(null);
+  const [loadingDetails, setLoadingDetails] = useState(false);
+  const [detailsError, setDetailsError] = useState("");
 
   useEffect(() => {
     setActiveTab(requestedStage);
@@ -207,16 +212,17 @@ export function BookingTable({
     { enabled: isAdmin && serverMode },
   );
   const sourceBookings =
-    isAdmin && serverMode && serverQuery.data ? serverQuery.data.data : bookings;
+    isAdmin && serverMode ? serverQuery.data?.data ?? [] : bookings;
 
   // Department List from dataset
   const departments = useMemo(() => {
     const set = new Set<string>();
+    if (serverMode) return serverQuery.data?.facets?.departments ?? [];
     bookings.forEach((b) => {
       if (b.department) set.add(b.department);
     });
     return Array.from(set).sort();
-  }, [bookings]);
+  }, [bookings, serverMode, serverQuery.data?.facets?.departments]);
 
   // Tab counts
   const tabCounts = useMemo(
@@ -229,6 +235,7 @@ export function BookingTable({
 
   // Filtered dataset based on tab and advanced criteria
   const processedBookings = useMemo(() => {
+    if (isAdmin && serverMode) return sourceBookings;
     const now = new Date();
     return sourceBookings.filter((b) => {
       const hasAssignment = Boolean(
@@ -365,6 +372,23 @@ export function BookingTable({
   const selectedBookings = useMemo(() => {
     return sourceBookings.filter((b) => selectedIds.has(b.id));
   }, [sourceBookings, selectedIds]);
+
+  async function withSelectedDetails(action: (items: Booking[]) => void) {
+    if (!serverMode) { action(selectedBookings); return; }
+    const client = createClient();
+    if (!client) return;
+    setLoadingDetails(true);
+    setDetailsError("");
+    try {
+      const items = await Promise.all(selectedBookings.map(booking => loadBooking(client, booking.id)));
+      if (items.some(item => !item)) throw new Error("One or more requests are no longer available. Refresh the queue and select them again.");
+      action(items.filter((item): item is Booking => Boolean(item)));
+    } catch (cause) {
+      setDetailsError(cause instanceof Error ? cause.message : "Unable to load the selected requests.");
+    } finally {
+      setLoadingDetails(false);
+    }
+  }
 
   // Export to CSV Function
   const exportToCSV = (items: Booking[]) => {
@@ -611,24 +635,20 @@ export function BookingTable({
           id: "actions",
           header: "Action",
           cell: (info) => {
-            const stage = getOperationalStage(info.row.original);
-            const label =
-              stage === "ready_to_plan"
-                ? "Assign"
-                : stage === "needs_review"
-                  ? "Review"
-                  : "Open";
+            const booking = info.row.original;
+            const stage = getOperationalStage(booking);
+            const action = bookingWorkspaceLinks(booking);
 
             return (
               <Link
-                href={`${basePath}/${info.row.original.id}`}
+                href={action.href}
                 className={`inline-flex min-h-9 items-center gap-1 rounded-lg border px-3 text-xs font-bold transition ${
                   stage === "ready_to_plan"
                     ? "border-brand-600 bg-brand-600 text-white hover:bg-brand-700"
                     : "border-slate-200 bg-white text-slate-700 hover:border-brand-300 hover:text-brand-700"
                 }`}
               >
-                {label}
+                {action.label}
                 <ChevronRight size={13} />
               </Link>
             );
@@ -643,7 +663,7 @@ export function BookingTable({
   const table = useReactTable({
     data: processedBookings,
     columns,
-    state: { globalFilter: searchQuery, sorting },
+    state: { globalFilter: serverMode ? "" : searchQuery, sorting },
     onGlobalFilterChange: setSearchQuery,
     onSortingChange: setSorting,
     getCoreRowModel: getCoreRowModel(),
@@ -1055,7 +1075,7 @@ export function BookingTable({
       </div>
 
       {/* Sticky Batch Action Bar when rows are selected */}
-      {isAdmin && selectedIds.size > 0 && !batchModalOpen && (
+      {isAdmin && selectedIds.size > 0 && !batchDetails && (
         <div className="fixed inset-x-3 bottom-3 z-40 mx-auto flex w-fit max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white shadow-lg">
           <div className="flex items-center gap-2">
             <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand text-xs font-bold">
@@ -1069,9 +1089,8 @@ export function BookingTable({
           <Button
             size="sm"
             className="gap-2 bg-brand text-xs hover:bg-brand-dark"
-            onClick={() => {
-              setBatchModalOpen(true);
-            }}
+            disabled={loadingDetails}
+            onClick={() => void withSelectedDetails(setBatchDetails)}
           >
             <Car size={14} />
             Batch Assign Fleet
@@ -1081,7 +1100,8 @@ export function BookingTable({
             size="sm"
             variant="secondary"
             className="gap-1.5 bg-slate-800 text-xs text-slate-200 hover:bg-slate-700"
-            onClick={() => exportToCSV(selectedBookings)}
+            disabled={loadingDetails}
+            onClick={() => void withSelectedDetails(exportToCSV)}
           >
             <Download size={14} />
             Export Selected CSV
@@ -1098,11 +1118,12 @@ export function BookingTable({
       )}
 
       {/* Batch Assignment Modal */}
-      {batchModalOpen && (
+      {detailsError && <p role="alert" className="text-sm text-danger">{detailsError}</p>}
+      {batchDetails && (
         <AdminBatchAssignModal
-          selectedBookings={selectedBookings}
+          selectedBookings={batchDetails}
           onClose={() => {
-            setBatchModalOpen(false);
+            setBatchDetails(null);
             setSelectedIds(new Set());
           }}
         />

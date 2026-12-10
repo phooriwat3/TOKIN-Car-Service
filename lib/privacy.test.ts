@@ -61,10 +61,9 @@ describe("Thailand PDPA PII Masking Utilities", () => {
       expect(masked).toContain("ตลาดสี่ขวา");
     });
 
-    it("preserves exact drop-off coordinates for admin and driver", () => {
+    it("preserves exact drop-off coordinates for admin", () => {
       const sensitiveAddress = "โรจนะ ซอย 12 บ้านเลขที่ 45/2";
       expect(maskDropoffLocation(sensitiveAddress, "admin")).toBe(sensitiveAddress);
-      expect(maskDropoffLocation(sensitiveAddress, "driver")).toBe(sensitiveAddress);
     });
   });
 

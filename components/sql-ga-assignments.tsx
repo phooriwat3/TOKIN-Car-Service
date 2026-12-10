@@ -4,10 +4,16 @@ import { SqlTripDriverEditor } from "./sql-trip-driver-editor";
 import { BookingScheduleLink } from "./booking-schedule-link";
 
 import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { Badge, Button, Card, Field, Input, Select, Textarea } from "@/components/ui";
 import { PageHeader } from "@/components/page-header";
 import { getBangkokDateString } from "@/lib/date-format";
+import { bookingWorkspaceLinks } from "@/lib/ga-booking-workspace";
+import { FormFeedback } from "./ga-feedback";
+import { statusLabel } from "@/lib/business";
+import type { BookingStatus, RequestType } from "@/lib/types";
+import { bookingStatuses } from "@/lib/booking-query";
 
 type QueueItem = {
   id: string; requestNo: string; status: string; requesterName: string;
@@ -33,36 +39,39 @@ const errorText = (body: { error?: string; title?: string; errors?: Record<strin
   body.error || Object.values(body.errors ?? {}).flat().join(" ") || body.title || "Unable to complete action.";
 
 export default function SqlGaAssignments() {
-  const [queue, setQueue] = useState<BookingItem[]>([]);
-  const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [selectedOt, setSelectedOt] = useState<BookingItem | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [form, setForm] = useState<AssignmentForm>(emptyForm);
-  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [search, setSearch] = useState("");
+  const [searchTerm, setSearchTerm] = useState("");
   const [status, setStatus] = useState("all");
+  const [requestType, setRequestType] = useState("all");
   const [sort, setSort] = useState("priority");
-  const [todayOnly, setTodayOnly] = useState(false);
+  const [serviceDate, setServiceDate] = useState("");
   const [detailLoading, setDetailLoading] = useState(false);
   const detailRef = useRef<HTMLHeadingElement>(null);
   const detailRequest = useRef(0);
   const today = getBangkokDateString();
+  useEffect(() => {
+    const timer = window.setTimeout(() => { setSearchTerm(search.trim().slice(0, 100)); setPage(1); }, 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+  const filters = new URLSearchParams({ page: String(page), sort });
+  if (searchTerm) filters.set("search", searchTerm);
+  if (status !== "all") filters.set("status", status);
+  if (requestType !== "all") filters.set("requestType", requestType);
+  if (serviceDate) filters.set("usingDate", serviceDate);
+  const queueQuery = useQuery({ queryKey: ["sql-ga-bookings", filters.toString()],
+    queryFn: ({ signal }) => read<QueuePage>(`/api/transport/ga/bookings?${filters}`, { signal }) });
+  const queue = queueQuery.data?.items ?? [];
+  const total = queueQuery.data?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / (queueQuery.data?.pageSize ?? 25)));
+  const loading = queueQuery.isFetching;
   const detailCreator = detail && queue.find(item => item.id === detail.id)?.createdByName;
-  const needle = search.trim().toLocaleLowerCase();
-  const visibleRequests = queue
-    .filter((item) =>
-      (status === "all" || status === item.status) && (!todayOnly || item.usingDate === today) &&
-      [item.bookingNo, item.requesterName, item.pickupLocation, item.destination]
-        .some((value) => value.toLocaleLowerCase().includes(needle)))
-    .sort((a, b) => {
-      if (sort === "priority") return 0;
-      const chronological = a.usingDate.localeCompare(b.usingDate) || a.startTime.localeCompare(b.startTime);
-      return sort === "latest" ? -chronological : chronological;
-    });
 
   async function read<T>(url: string, init?: RequestInit): Promise<T> {
     const response = await fetch(url, { cache: "no-store", ...init });
@@ -73,28 +82,10 @@ export default function SqlGaAssignments() {
 
   async function refresh() {
     setError("");
-    setLoading(true);
-    try {
-      const result = await read<QueuePage>("/api/transport/ga/bookings?page=1");
-      setQueue(result.items); setTotal(result.total); setPage(1);
-    }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to load requests."); }
-    finally { setLoading(false); }
-  }
-
-  async function loadMore() {
-    if (busy || queue.length >= total) return;
-    setBusy(true); setError("");
-    try {
-      const next = await read<QueuePage>(`/api/transport/ga/bookings?page=${page + 1}`);
-      setQueue((current) => [...current, ...next.items]);
-      setPage(next.page); setTotal(next.total);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to load more requests."); }
-    finally { setBusy(false); }
+    await queueQuery.refetch();
   }
 
   useEffect(() => {
-    void refresh();
     const id = new URLSearchParams(window.location.search).get("request");
     if (id && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) void openRequest(id);
   }, []);
@@ -161,43 +152,50 @@ export default function SqlGaAssignments() {
         </div>
       }
     />
-    {error && <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error} {error.includes("Sign in") && <Link className="underline" href="/admin/login">Open login</Link>}</p>}
-    {notice && <p role="status" className="rounded-md border border-green-200 bg-green-50 p-3 text-sm text-green-800">{notice}</p>}
+    <FormFeedback error>{error || queueQuery.error?.message}</FormFeedback>
+    <FormFeedback>{notice}</FormFeedback>
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
       <Card className="min-w-0 p-3 sm:p-4">
         <h2 className="font-semibold text-ink">All bookings</h2>
         <div className="mt-3 space-y-2">
-          <Field label="Search loaded requests">
-            <Input type="search" value={search} placeholder="Request number, employee, or destination" onChange={(event) => setSearch(event.target.value)} />
+          <Field label="Search requests">
+            <Input type="search" value={search} maxLength={100} placeholder="Request number, employee, or destination" onChange={(event) => setSearch(event.target.value)} />
           </Field>
           <div className="grid grid-cols-2 gap-2">
             <Field label="Status">
-              <Select value={status} onChange={(event) => setStatus(event.target.value)}>
+              <Select value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}>
                 <option value="all">All statuses</option>
-                {Array.from(new Set(queue.map((item) => item.status))).map((value) => <option key={value} value={value}>{value.replaceAll("_", " ")}</option>)}
+                {bookingStatuses.map((value) => <option key={value} value={value}>{statusLabel(value)}</option>)}
               </Select>
             </Field>
-            <Field label="Sort loaded requests">
-              <Select value={sort} onChange={(event) => setSort(event.target.value)}>
-                <option value="priority">Recently created</option>
+            <Field label="Sort requests">
+              <Select value={sort} onChange={(event) => { setSort(event.target.value); setPage(1); }}>
+                <option value="priority">Action needed first</option>
                 <option value="earliest">Earliest first</option>
                 <option value="latest">Latest first</option>
               </Select>
             </Field>
           </div>
+          <Field label="Service type">
+            <Select value={requestType} onChange={(event) => { setRequestType(event.target.value); setPage(1); }}>
+              <option value="all">All service types</option>
+              <option value="outside_company">Off-site transport</option>
+              <option value="overtime">Overtime transport</option>
+            </Select>
+          </Field>
           <div className="flex flex-wrap items-center justify-between gap-x-3">
-            <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-slate-700">
-              <input type="checkbox" className="size-4 accent-brand" checked={todayOnly} onChange={(event) => setTodayOnly(event.target.checked)} />
-              Today only
-            </label>
-            <p className="text-xs text-slate-600" role="status">{visibleRequests.length} shown · {queue.length} of {total} loaded</p>
+            <Field label="Service date">
+              <Input type="date" value={serviceDate} onChange={(event) => { setServiceDate(event.target.value); setPage(1); }} />
+            </Field>
+            <Button variant="ghost" size="sm" onClick={() => { setServiceDate(today); setPage(1); }}>Today</Button>
+            <p className="text-xs text-slate-600" role="status">{total} matching bookings</p>
           </div>
         </div>
         {loading && <p role="status" className="mt-4 text-sm text-slate-600">Loading requests...</p>}
         {!loading && queue.length === 0 && <p className="mt-4 text-sm text-slate-600">No bookings found.</p>}
-        {!loading && queue.length > 0 && visibleRequests.length === 0 && <p className="mt-4 text-sm text-slate-600">No loaded requests match these filters.</p>}
-        <div className="mt-1 divide-y divide-gray-100 border-t border-gray-200">{visibleRequests.map((item) =>
-          <button key={item.id} type="button" disabled={busy} onClick={() => {
+        <div className="mt-1 divide-y divide-gray-100 border-t border-gray-200">{queue.map((item) => {
+          const action = bookingWorkspaceLinks({ ...item, status: item.status as BookingStatus, requestType: item.requestType as RequestType }, true);
+          return <div key={item.id} className="p-2"><button type="button" disabled={busy} onClick={() => {
               if (item.requestType === "outside_company") { void openRequest(item.id); return; }
               detailRequest.current++;
               setSelectedOt(item); setDetail(null); setDetailLoading(false); setError(""); setNotice("");
@@ -206,17 +204,24 @@ export default function SqlGaAssignments() {
             aria-pressed={detail?.id === item.id || selectedOt?.id === item.id}
             className="w-full break-words px-3 py-3 text-left transition-colors hover:bg-gray-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand aria-pressed:bg-brand-50">
             <span className="flex flex-wrap items-center justify-between gap-2"><strong className="text-brand">{item.bookingNo}</strong>
-              <Badge status={item.status.toLowerCase()}>{item.status.replaceAll("_", " ")}</Badge></span>
+              <Badge status={item.status}>{statusLabel(item.status)}</Badge></span>
             <span className="mt-1 block text-sm text-ink">{item.usingDate} · {item.startTime} · {item.requesterName}</span>
             <span className="mt-1 block text-xs text-slate-600">{item.pickupLocation} → {item.destination}</span>
-          </button>)}</div>
-        {queue.length < total && <Button type="button" variant="outline" className="mt-4" disabled={busy}
-          onClick={() => void loadMore()}>Load more</Button>}
+          </button>
+          {action.href !== action.detail ? <Link className="inline-block min-h-10 content-center px-3 text-sm font-semibold text-brand-700 underline" href={action.href}>{action.label}</Link>
+            : <Button variant="ghost" onClick={() => void openRequest(item.id)}>{action.label}</Button>}
+          </div>;
+        })}</div>
+        {totalPages > 1 && <nav aria-label="Booking pages" className="mt-4 flex items-center justify-between gap-2 text-sm">
+          <Button variant="outline" disabled={loading || page === 1} onClick={() => setPage(page - 1)}>Previous</Button>
+          <span>Page {page} of {totalPages}</span>
+          <Button variant="outline" disabled={loading || page >= totalPages} onClick={() => setPage(page + 1)}>Next</Button>
+        </nav>}
       </Card>
       <Card className="min-w-0 self-start p-4 sm:p-5">
         {selectedOt ? <>
           <h2 ref={detailRef} tabIndex={-1} className="text-lg font-bold text-ink">{selectedOt.bookingNo}</h2>
-          <BookingScheduleLink date={selectedOt.usingDate} />
+          <BookingScheduleLink date={selectedOt.usingDate} request={selectedOt.id} />
           <div className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
             <DetailRow label="Requester" value={selectedOt.requesterName} />
             <DetailRow label="Date and time" value={`${selectedOt.usingDate} / ${selectedOt.startTime} - ${selectedOt.endTime}`} />
@@ -231,7 +236,7 @@ export default function SqlGaAssignments() {
             <Link className="mt-4 inline-block font-semibold text-brand underline" href={`/admin/ot-assignments?request=${selectedOt.id}`}>Open OT assignment</Link>}
         </> : detailLoading ? <p className="text-sm text-slate-600" role="status">Loading request details...</p> : !detail ? <p className="text-sm text-slate-600">Select a request to see details.</p> : <>
           <h2 ref={detailRef} tabIndex={-1} className="scroll-mt-16 text-lg font-bold text-ink">{detail.requestNo}</h2>
-          <BookingScheduleLink date={detail.usingDate} />
+          <BookingScheduleLink date={detail.usingDate} request={detail.id} />
           <div className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
             <DetailRow label="Requester" value={`${detail.requesterName} ${detail.requesterPhone ?? ""}`} />
             {detailCreator && <DetailRow label="Created by" value={detailCreator} />}

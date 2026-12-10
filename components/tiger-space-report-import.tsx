@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { CheckCircle2, FileSpreadsheet, SearchCheck, Upload } from "lucide-react";
 import { useApp } from "@/components/app-provider";
 import { Badge, Button, Card } from "@/components/ui";
+import { useGaConfirmation } from "./ga-feedback";
 import {
   matchTigerSpaceReport,
   parseTigerSpaceSheet,
@@ -35,6 +36,7 @@ export function TigerSpaceReportImport() {
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const confirmation = useGaConfirmation();
 
   const matches = useMemo(
     () => matchTigerSpaceReport(data.bookings, reportRows),
@@ -182,16 +184,7 @@ export function TigerSpaceReportImport() {
     }
   };
 
-  const approveAllUnmatchedAsException = async () => {
-    const unmatched = matches.filter((item) => item.status === "not_found");
-    if (!unmatched.length) return;
-    if (
-      !window.confirm(
-        `ยืนยันการอนุมัติข้อยกเว้นโดย GA สำหรับรายการที่ไม่พบใน Tiger Space ทั้งหมด ${unmatched.length} รายการ หรือไม่?`,
-      )
-    )
-      return;
-
+  const approveAllUnmatchedAsException = async (unmatched: typeof matches) => {
     setConfirming(true);
     setMessage("");
     try {
@@ -224,6 +217,7 @@ export function TigerSpaceReportImport() {
 
   return (
     <Card className="mb-6 overflow-hidden border-l-4 border-l-brand-500">
+      {confirmation.dialog}
       <div className="flex flex-col gap-4 border-b border-line bg-surface-2 p-5 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
@@ -395,7 +389,12 @@ export function TigerSpaceReportImport() {
                   type="button"
                   variant="secondary"
                   disabled={confirming}
-                  onClick={approveAllUnmatchedAsException}
+                  onClick={() => {
+                    const unmatched = matches.filter(item => item.status === "not_found");
+                    if (unmatched.length) confirmation.confirm({ title: "Approve OT exceptions?",
+                      message: `Approve ${unmatched.length} requests without a matching Tiger Space record under the existing GA exception policy.`,
+                      confirmLabel: "Approve exceptions", action: () => void approveAllUnmatchedAsException(unmatched) });
+                  }}
                   className="border-amber-300 bg-amber-50 text-xs text-amber-900 hover:bg-amber-100"
                 >
                   ⚡ อนุมัติข้อยกเว้นทั้งหมดที่ไม่พบ ({missingCount})

@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, Lock, Mail } from "lucide-react";
-import type { Role } from "@/lib/types";
 import { landingPathForRole } from "@/lib/role-routes";
 import { useApp } from "@/components/app-provider";
 import { Button, Field, Input } from "@/components/ui";
@@ -12,14 +11,14 @@ import { BrandLogo } from "@/components/brand";
 import { privilegedRoles } from "@/lib/route-access";
 
 export function LoginPortal() {
-  const expectedRole: Role = "admin";
   const {
     configured,
     authenticated,
     loading,
+    dataReady,
     error,
     role,
-    setRole,
+    enterLocalAdmin,
     signIn,
     signOut,
   } = useApp();
@@ -29,9 +28,9 @@ export function LoginPortal() {
   const [showPass, setShowPass] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  const enterDemo = (nextRole: Role) => {
-    setRole(nextRole);
-    window.location.assign(landingPathForRole[nextRole]);
+  const enterDemo = () => {
+    enterLocalAdmin();
+    window.location.assign(landingPathForRole.admin);
   };
 
   const submit = async (event: React.FormEvent) => {
@@ -186,7 +185,8 @@ export function LoginPortal() {
             size="lg"
             type="button"
             className="mt-5 w-full"
-            onClick={() => enterDemo(expectedRole)}
+            disabled={!dataReady}
+            onClick={enterDemo}
           >
             Continue as administrator
           </Button>

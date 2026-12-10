@@ -3,6 +3,8 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Mvc;
 using Tokin.CarService.Application.PublicRequests;
+using Tokin.CarService.Api.Ga;
+using Tokin.CarService.Infrastructure.PublicRequests;
 
 namespace Tokin.CarService.Api.PublicRequests;
 
@@ -45,6 +47,14 @@ public static partial class PublicRequestEndpoints
                 return result == null ? Results.NotFound() : Results.Ok(result);
             }).WithMetadata(new RequestSizeLimitAttribute(4096)).RequireRateLimiting("public-request-submit").AllowAnonymous();
         }
+        endpoints.MapGet("/api/v1/employee/tracking-recovery", async (string bookingNo, HttpContext context,
+            [FromServices] EmployeeTripAccess service, CancellationToken ct) =>
+        {
+            if (bookingNo.Length is < 3 or > 64 || context.Items[GaGatewayMiddleware.ActorKey] is not Guid actor)
+                return Results.NotFound();
+            var result = await service.RecoverSummaryAsync(actor, bookingNo, ct);
+            return result is null ? Results.NotFound() : Results.Ok(result);
+        }).RequireRateLimiting("public-reference-read").AllowAnonymous();
         return endpoints;
     }
 

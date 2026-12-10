@@ -1,6 +1,8 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { usePathname } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { assertDemoTripAvailable, prepareDemoTrip, snapshotLegacyTrips } from "@/lib/demo-trip-assignment";
 import { canConfirmTransport } from "@/lib/operations-queue";
 import { applyDemoPlan, demoPlanningDay } from "@/lib/demo-planning";
@@ -9,6 +11,7 @@ import type { PlanningDay, PlanningRun } from "@/lib/transport-planning";
 import { demoOrderCommand } from "@/lib/demo-transport-orders";
 import type { TransportOrder, OrderCommand } from "@/lib/transport-orders";
 import { seedData, demoUsers } from "@/lib/mock-data";
+import { withUatDemoData } from "@/lib/uat-demo-data";
 import type {
   AppData,
   Booking,
@@ -18,7 +21,7 @@ import type {
   User,
   Vehicle,
 } from "@/lib/types";
-import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
+import { createClient, isDemoModeEnabled, isSupabaseConfigured } from "@/lib/supabase/client";
 import {
   deleteAllBookings as persistDeleteAllBookings,
   deleteAllFleetResources as persistDeleteAllFleetResources,
@@ -40,7 +43,7 @@ type Ctx = {
   loading: boolean;
   dataReady: boolean;
   error: string | null;
-  setRole: (role: Role) => void;
+  enterLocalAdmin: () => void;
   signIn: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
   deleteAllBookings: () => Promise<number>;
@@ -61,14 +64,22 @@ type Ctx = {
 };
 
 const AppContext = createContext<Ctx | null>(null);
-const DATA_KEY = "csrs-mvp-data";
-const ROLE_KEY = "csrs-role";
+const uatDemoEnabled = isDemoModeEnabled && !isSupabaseConfigured && process.env.NEXT_PUBLIC_ENABLE_UAT_FIXTURES === "true";
+const demoSeed = () => uatDemoEnabled ? withUatDemoData(seedData) : seedData;
+const DATA_KEY = uatDemoEnabled ? "csrs-uat-data-v1" : "csrs-mvp-data";
+const LEGACY_ROLE_KEY = "csrs-role";
+const demoAdmin = demoUsers.find((item) => item.role === "admin")!;
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
+  const path = usePathname();
+  const focusedBooking = path.match(/^\/admin\/bookings\/([0-9a-f-]{36})$/i)?.[1];
+  const omitBookings = path === "/admin/bookings" || path === "/admin/bookings/new"
+    || path === "/request" || path.startsWith("/request/");
+  const queryClient = useQueryClient();
   const supabase = useMemo(() => createClient(), []);
   const [data, setData] = useState<AppData>(seedData);
-  const [role, setRoleState] = useState<Role>("requester");
-  const [user, setUser] = useState<User>(demoUsers[0]);
+  const [role, setRoleState] = useState<Role>(isDemoModeEnabled && !isSupabaseConfigured ? "admin" : "requester");
+  const [user, setUser] = useState<User>(isDemoModeEnabled && !isSupabaseConfigured ? demoAdmin : demoUsers[0]);
   const [authenticated, setAuthenticated] = useState(!isSupabaseConfigured);
   const [loading, setLoading] = useState(isSupabaseConfigured);
   const [error, setError] = useState<string | null>(null);
@@ -76,21 +87,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const refresh = async () => {
     if (!supabase) return;
-    setData(await loadAppData(supabase));
+    setData(await loadAppData(supabase, { omitBookings, bookingId: focusedBooking }));
+    void queryClient.invalidateQueries({ queryKey: ["bookings"] });
   };
 
   useEffect(() => {
     if (!supabase) {
       try {
         const saved = localStorage.getItem(DATA_KEY);
-        setData(snapshotLegacyTrips(saved ? JSON.parse(saved) : seedData));
-        const savedRole = localStorage.getItem(ROLE_KEY) as Role | null;
-        if (savedRole && savedRole !== "approver") {
-          setRoleState(savedRole);
-          setUser(
-            demoUsers.find((item) => item.role === savedRole) ?? demoUsers[0],
-          );
-        }
+        setData(snapshotLegacyTrips(saved ? JSON.parse(saved) : demoSeed()));
+        localStorage.removeItem(LEGACY_ROLE_KEY);
+        setRoleState("admin");
+        setUser(demoAdmin);
       } finally {
         setDemoReady(true);
       }
@@ -109,7 +117,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
         const [profile, appData] = await Promise.all([
           loadProfile(supabase),
-          loadAppData(supabase),
+          loadAppData(supabase, { omitBookings, bookingId: focusedBooking }),
         ]);
         if (active) {
           setUser(profile);
@@ -150,18 +158,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       active = false;
       listener.subscription.unsubscribe();
     };
-  }, [supabase]);
+  }, [supabase, omitBookings, focusedBooking]);
 
   useEffect(() => {
     if (!supabase && demoReady)
       localStorage.setItem(DATA_KEY, JSON.stringify(data));
   }, [data, demoReady, supabase]);
 
-  const setRole = (nextRole: Role) => {
-    if (supabase) return;
-    setRoleState(nextRole);
-    setUser(demoUsers.find((item) => item.role === nextRole) ?? demoUsers[0]);
-    localStorage.setItem(ROLE_KEY, nextRole);
+  const enterLocalAdmin = () => {
+    if (supabase || !isDemoModeEnabled) return;
+    setRoleState("admin");
+    setUser(demoUsers.find(item => item.role === "admin")!);
   };
 
   const signIn = async (email: string, password: string) => {
@@ -336,7 +343,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const reset = () => {
     if (supabase) return;
-    setData(snapshotLegacyTrips(seedData));
+    setData(snapshotLegacyTrips(demoSeed()));
     localStorage.removeItem(DATA_KEY);
   };
 
@@ -350,7 +357,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       dataReady: supabase ? !loading : demoReady,
       loading,
       error,
-      setRole,
+      enterLocalAdmin,
       signIn,
       signOut,
       deleteAllBookings,

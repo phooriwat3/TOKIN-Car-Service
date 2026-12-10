@@ -11,8 +11,17 @@ internal static class GaBookingEndpoints
         group.MapGet("/booking-employees", async (string? q, HttpContext context, [FromServices] IGaBookingService service,
             CancellationToken ct) => q?.Length > 160 ? Results.BadRequest() : Results.Ok(await service.EmployeesAsync(Actor(context), q, ct)))
             .RequireRateLimiting("public-reference-read");
-        group.MapGet("/bookings", async (int? page, HttpContext context, [FromServices] IGaBookingService service,
-            CancellationToken ct) => page is < 1 or > 10000 ? Results.BadRequest() : Results.Ok(await service.ListAsync(Actor(context), page ?? 1, ct)))
+        group.MapGet("/bookings", async (int? page, string? search, string? status, DateOnly? usingDate,
+            string? requestType, string? sort, HttpContext context, [FromServices] IGaBookingService service,
+            CancellationToken ct) =>
+            {
+                if (page is < 1 or > 10000 || search?.Length > 100 || status?.Length > 40
+                    || requestType is not (null or "outside_company" or "overtime")
+                    || sort is not (null or "priority" or "earliest" or "latest"))
+                    return Results.BadRequest();
+                return Results.Ok(await service.ListAsync(Actor(context),
+                    new GaBookingQuery(page ?? 1, search, status, usingDate, requestType, sort), ct));
+            })
             .RequireRateLimiting("public-reference-read");
         group.MapPost("/bookings", CreateAsync).RequireRateLimiting("public-request-submit");
     }
