@@ -1,5 +1,16 @@
 # TOKIN Transport controlled pilot release review
 
+## Remediation candidate and pilot checklist
+
+- [ ] **Database and storage owners** verify the candidate's Supabase migration ledger in an independent restoration and apply the role/privacy migration before building the client against it. The SQL Server candidate requires updated API code and a persistent, recoverable .NET Data Protection key ring and certificate. Compare row counts, select representative historical bookings and verify outstanding links through an approved restored environment.
+- [ ] **HR and privacy owner** decide who may receive operational multi-rider information. The requester summary and individual notice represent the permitted local baseline. Full manifests require a specific approved audience and channel.
+- [ ] **IT** confirm a dedicated test project and SQL instance, environment-specific URLs and keys, HTTPS redirects, content and cache restrictions, least-privilege accounts, rollback ownership and recovery targets.
+- [ ] **GA and IT** run the UAT scenarios below over the pilot origin with representative desktop and mobile devices. Include an expired or revoked link, a disabled GA, a large planning date and a requester attempting to read someone else's details.
+- [ ] **Delivery owner** use a recording receiver first. Approve the designated Teams test account and record receiver idempotency and reconciliation procedures before enabling external delivery. Preserve pending records and delivery acknowledgements across rollback.
+- [ ] **Release owner** confirm the reviewed application SHA, lockfile and migration checks before moving from synthetic to real data.
+
+The sections below retain the original December 9 audit and local baselines. The December 10 evidence at the end records the fixes and tests performed after that audit.
+
 **Application under review:** `542b170` on `feature/ga-transport-planning`, 9 December 2026. **Decision:** synthetic UAT can continue. Hold staff-data onboarding and external delivery until the responsible owners close the gates below. This review did not deploy, run migrations against a company database or contact a real employee or provider.
 
 ## Release gates
@@ -99,3 +110,27 @@ This uninterrupted browser journey used Supabase. SQL Server has transactional j
 PostgreSQL 18.4 produced a 486,337-byte custom-format backup in 1.32 seconds. A restore into a separate empty template0 database took 2.62 seconds. Counts and content fingerprints matched for ten tables covering Auth users, approvals, passenger grouping, orders, outbox, delivery attempts and audit. The restored database enforced requester profile RLS and anonymous RPC denial; the order function fingerprint matched. Hosted Auth configuration, storage objects and external service credentials are separate recovery responsibilities.
 
 A warm PostgreSQL fixture with 120 riders, 20 vehicles and 20 five-rider runs returned the planning day in 7.34 ms median and 10.13 ms p95 across 30 reads. Ten full-day replacements measured 110.96 ms median and 214.12 ms p95. PostgreSQL and SQL Server used different fixture sizes; the figures size the tested operations and cannot rank the two platforms. The disposable databases, backups, credentials, recording receiver and test services were removed. The existing synthetic review demo remains available.
+
+## December 10 remediation
+
+The planning write limit is now 256 KiB on the exact signed planning POST at both the Next gateway and the SQL API. Other GA endpoints retain 64 KiB. The Next handler reads the body with a byte bound before signing it. The service still performs atomic full-day replacement, checks the expected version and enforces eligibility, unique riders, capacity and overlap. Budget for the largest actual service day before pilot sign-off. Infrastructure limits and request timeouts must accommodate that day.
+
+ExcelJS remains at its existing major version. Its unzipper dependency is pinned to 0.12.4. Browser XLSX callers use ExcelJS's browser distribution. Vehicle import validates a single-disk workbook archive, distinct entries, bounded actual inflation and workbook structure before parsing. The compressed upload remains limited to 10 MiB, with at most 256 archive entries, 8 MiB per inflated entry and 32 MiB total. The user confirmation still precedes every write. Five moderate npm advisory entries remain in the legacy packaging chain. Resolve them through a compatible maintained upstream change and rerun the workbook checks.
+
+Rechecked the remote main SHA as 24c8fe3. The scheduler code and recommendation above are unchanged. Resolve the duplicate workflow path in a separate approved integration. Before cutover, verify the project binding and receiver in isolation and resume one trigger only.
+
+Supabase migration `202612100001_ga_access_privacy.sql` is transactional policy and function DDL. It changes no rows. Active GA checks precede dispatch side effects. Driver directory access is scoped to GA, and limited fleet labels support existing booking views. The bearer routes and notification cards return only an overtime summary after the booking is operational. Editable request forms still show the submitted input. Retain the new database restrictions if reverting the application. Reverting the policies would reopen the reviewed exposure.
+
+SQL read links use purpose-specific, expiring Data Protection grants. Assignment retrieval rechecks booking or rider eligibility against current data and the source of the grant. The HTML and uncached PDF use the same authorized view. An OT requester sees a summary. The employee-order recipient sees only their assigned trip. Retain the key ring and certificate across changes to instances. Rehearse old and newly issued synthetic links after restoring database and keys before accepting pilot writes.
+
+The full SQL LocalDB suite passed 24 tests, including signed HTTP acceptance of 850 passengers and rejection above the route limit or with a stale version. The PostgreSQL check passed 91 assertions across eight pgTAP files, eight transactional GA scripts and three concurrency scripts. Five offline Deno tests passed. Type checking, 157 frontend tests and the one-worker production build passed.
+
+A local SQL gateway smoke test uses a canonical localhost origin. The intended HTTPS reverse proxy must preserve the browser-facing origin for signed GA writes; test a real same-origin POST through it during environment acceptance.
+
+The refreshed loopback demo passed all 34 Chromium regressions, including mobile booking, workbook import, pooling and order preview. The early runs exposed a server-bundle incompatibility with the patched unzipper and an outdated demo date. Using the browser workbook build and refreshing the fixture resolved both.
+
+### Authenticated SQL browser and retry rehearsal
+
+A fresh GA logged in through GoTrue. Next signed the writes to a disposable SQL API. GA created two requests through the booking form, and a separate browser context approved each via the worker-issued manager link. GA imported a vehicle, grouped both approved riders into one run and saved it, then prepared the provider order. The employee notice preview contained one rider. The genuine .NET worker received 503 on its first request to the loopback receiver and 202 on the scheduled retry. The recorder saw exactly two attempts with one idempotency key and a single 202. The local API substituted a certificate-pinned HttpClient for the isolated receiver. There was no external delivery.
+
+At 390px the employee pasted the signed assignment link into Track Request, saw their assignment and downloaded a one-page PDF. The rendered document included the assigned plate and excluded the second rider. Keep the actual Teams/UI receipt, employee identity provisioning, hosted reverse proxy, organization-specific disclosure policy and off-host recovery on the acceptance checklist.
