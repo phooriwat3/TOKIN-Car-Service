@@ -67,7 +67,8 @@ const AppContext = createContext<Ctx | null>(null);
 const uatDemoEnabled = isDemoModeEnabled && !isSupabaseConfigured && process.env.NEXT_PUBLIC_ENABLE_UAT_FIXTURES === "true";
 const demoSeed = () => uatDemoEnabled ? withUatDemoData(seedData) : seedData;
 const DATA_KEY = uatDemoEnabled ? "csrs-uat-data-v1" : "csrs-mvp-data";
-const ROLE_KEY = "csrs-role";
+const LEGACY_ROLE_KEY = "csrs-role";
+const demoAdmin = demoUsers.find((item) => item.role === "admin")!;
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const path = usePathname();
@@ -77,8 +78,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
   const supabase = useMemo(() => createClient(), []);
   const [data, setData] = useState<AppData>(seedData);
-  const [role, setRoleState] = useState<Role>("requester");
-  const [user, setUser] = useState<User>(demoUsers[0]);
+  const [role, setRoleState] = useState<Role>(isDemoModeEnabled && !isSupabaseConfigured ? "admin" : "requester");
+  const [user, setUser] = useState<User>(isDemoModeEnabled && !isSupabaseConfigured ? demoAdmin : demoUsers[0]);
   const [authenticated, setAuthenticated] = useState(!isSupabaseConfigured);
   const [loading, setLoading] = useState(isSupabaseConfigured);
   const [error, setError] = useState<string | null>(null);
@@ -95,13 +96,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       try {
         const saved = localStorage.getItem(DATA_KEY);
         setData(snapshotLegacyTrips(saved ? JSON.parse(saved) : demoSeed()));
-        const savedRole = localStorage.getItem(ROLE_KEY) as Role | null;
-        if (savedRole === "admin" || savedRole === "requester") {
-          setRoleState(savedRole);
-          setUser(
-            demoUsers.find((item) => item.role === savedRole) ?? demoUsers[0],
-          );
-        }
+        localStorage.removeItem(LEGACY_ROLE_KEY);
+        setRoleState("admin");
+        setUser(demoAdmin);
       } finally {
         setDemoReady(true);
       }
@@ -172,7 +169,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (supabase || !isDemoModeEnabled) return;
     setRoleState("admin");
     setUser(demoUsers.find(item => item.role === "admin")!);
-    localStorage.setItem(ROLE_KEY, "admin");
   };
 
   const signIn = async (email: string, password: string) => {

@@ -326,12 +326,6 @@ export function AppShell({ children, sqlServer }: { children: React.ReactNode; s
               <span className="truncate font-semibold text-ink">{currentPageLabel}</span>
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
-
-            <span title={user.fullName} className="grid size-8 place-items-center rounded-md bg-brand-50 text-xs font-semibold text-brand-800">
-              {getInitials(user.fullName)}
-            </span>
-          </div>
         </header>
         <main className="mx-auto min-w-0 max-w-[1440px] px-4 py-5 sm:px-6 lg:py-6">
           {children}
