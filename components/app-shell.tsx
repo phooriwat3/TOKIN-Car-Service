@@ -13,8 +13,6 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
-  PanelLeftClose,
-  PanelLeftOpen,
   Plus,
   Settings2,
   X,
@@ -270,8 +268,20 @@ export function AppShell({ children, sqlServer }: { children: React.ReactNode; s
         aria-label={portalLabel[role]}
         className={cn('fixed inset-y-0 left-0 z-40 hidden flex-col border-r border-gray-200 bg-white lg:flex', collapsed ? 'w-16' : role === 'admin' ? 'w-48' : 'w-60')}
       >
-        <div className={cn('flex h-14 shrink-0 items-center border-b border-slate-200', collapsed ? 'justify-center' : 'px-4')}>
-          <BrandLogo compact collapsed={collapsed} />
+        <div className={cn('flex h-14 shrink-0 items-center border-b border-slate-200', collapsed ? 'justify-center' : role === 'admin' ? 'gap-2 px-2' : 'px-4')}>
+          {role === 'admin' && (
+            <button
+              type="button"
+              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              aria-expanded={!collapsed}
+              title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              className={iconButtonClass}
+              onClick={() => setCollapsed((current) => !current)}
+            >
+              <Menu size={20} aria-hidden="true" />
+            </button>
+          )}
+          {(!collapsed || role !== 'admin') && <BrandLogo compact collapsed={collapsed} />}
         </div>
         <WorkspaceNavigation role={role} activeHref={activeHref} collapsed={collapsed} sqlServer={sqlServer} />
         {account(!collapsed)}
@@ -311,15 +321,18 @@ export function AppShell({ children, sqlServer }: { children: React.ReactNode; s
             >
               <Menu size={20} aria-hidden="true" />
             </button>
-            <button
-              type="button"
-              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              className={cn(iconButtonClass, 'hidden lg:grid')}
-              onClick={() => setCollapsed((current) => !current)}
-            >
-              {collapsed ? <PanelLeftOpen size={18} aria-hidden="true" /> : <PanelLeftClose size={18} aria-hidden="true" />}
-            </button>
+            {role === 'admin' && <BrandLogo compact className="lg:hidden" />}
+            {role !== 'admin' && (
+              <button
+                type="button"
+                aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                className={cn(iconButtonClass, 'hidden lg:grid')}
+                onClick={() => setCollapsed((current) => !current)}
+              >
+                <Menu size={20} aria-hidden="true" />
+              </button>
+            )}
             <div className="flex min-w-0 items-center gap-2 text-sm">
               <span className="hidden shrink-0 text-slate-600 sm:inline">{portalLabel[role]}</span>
               <ChevronRight size={14} className="hidden shrink-0 text-slate-500 sm:block" aria-hidden="true" />
