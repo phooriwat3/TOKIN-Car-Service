@@ -76,6 +76,19 @@ describe("fleet workbook import", () => {
     expect(previewFleetWorkbook(book, [], []).errors.join(" ")).toContain("101 vehicles");
   });
 
+  it("reads the exported workbook through the bounded archive parser", async () => {
+    const bytes = await vehicleTemplate();
+    const parsed = await readFleetWorkbook(new File([bytes], "fleet.xlsx"));
+    expect(parsed.worksheets[0].getCell("A1").value).toBe("License plate");
+  });
+
+  it("rejects a real workbook with an oversized expanded entry", async () => {
+    const book = workbook([["TK-32", "Van", 9, "company"]]);
+    book.worksheets[0].getCell("A3").value = "x".repeat(9 * 1024 * 1024);
+    const bytes = await book.xlsx.writeBuffer();
+    await expect(readFleetWorkbook(new File([bytes], "fleet.xlsx"))).rejects.toThrow("expanded workbook is too large");
+  });
+
   it("explains invalid file types and damaged workbooks", async () => {
     await expect(readFleetWorkbook(new File(["data"], "fleet.csv"))).rejects.toThrow(".xlsx");
     await expect(readFleetWorkbook(new File(["data"], "fleet.xlsx"))).rejects.toThrow("could not be read");

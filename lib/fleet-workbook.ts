@@ -1,3 +1,4 @@
+import { validateWorkbookArchive } from "./fleet-workbook-archive";
 ﻿import type { CellValue, Row, Workbook } from "exceljs";
 import { plateKey } from "./demo-trip-assignment";
 import { ownershipLabels, vehicleTypes } from "./fleet-labels";
@@ -121,7 +122,9 @@ export async function readFleetWorkbook(file: File): Promise<Workbook> {
   if (file.size > 10 * 1024 * 1024) throw new Error("Choose a workbook no larger than 10 MB.");
   const ExcelJS = (await import("exceljs")).default;
   const workbook = new ExcelJS.Workbook();
-  try { await workbook.xlsx.load(await file.arrayBuffer()); }
+  const bytes = await file.arrayBuffer();
+  await validateWorkbookArchive(bytes);
+  try { await workbook.xlsx.load(bytes); }
   catch { throw new Error("This workbook could not be read. Export it as an unencrypted .xlsx file and try again."); }
   return workbook;
 }
