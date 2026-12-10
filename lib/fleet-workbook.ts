@@ -1,5 +1,5 @@
 import { validateWorkbookArchive } from "./fleet-workbook-archive";
-﻿import type { CellValue, Row, Workbook } from "exceljs";
+import type { CellValue, Row, Workbook } from "exceljs";
 import { plateKey } from "./demo-trip-assignment";
 import { ownershipLabels, vehicleTypes } from "./fleet-labels";
 import type { ServiceProvider } from "./types";
@@ -120,7 +120,7 @@ export function previewFleetWorkbook(workbook: Workbook, fleet: Pick<FleetVehicl
 export async function readFleetWorkbook(file: File): Promise<Workbook> {
   if (!file.name.toLowerCase().endsWith(".xlsx")) throw new Error("Choose an Excel .xlsx workbook.");
   if (file.size > 10 * 1024 * 1024) throw new Error("Choose a workbook no larger than 10 MB.");
-  const ExcelJS = (await import("exceljs")).default;
+  const ExcelJS = (await import("exceljs/dist/exceljs.bare.min.js")).default;
   const workbook = new ExcelJS.Workbook();
   const bytes = await file.arrayBuffer();
   await validateWorkbookArchive(bytes);
@@ -130,7 +130,7 @@ export async function readFleetWorkbook(file: File): Promise<Workbook> {
 }
 
 export async function vehicleTemplate() {
-  const ExcelJS = (await import("exceljs")).default;
+  const ExcelJS = (await import("exceljs/dist/exceljs.bare.min.js")).default;
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet("Vehicles", { views: [{state: "frozen", ySplit: 1}] });
   sheet.columns = columns.map(key => ({ header: vehicleColumns[key], width: key === "provider" ? 32 : 23 }));

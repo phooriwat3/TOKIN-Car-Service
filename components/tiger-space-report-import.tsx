@@ -60,7 +60,7 @@ export function TigerSpaceReportImport() {
         throw new Error("The report is too large. Upload a file under 10 MB.");
       }
 
-      const ExcelJS = await import("exceljs");
+      const { default: ExcelJS } = await import("exceljs/dist/exceljs.bare.min.js");
       const workbook = new ExcelJS.Workbook();
       await workbook.xlsx.load(await file.arrayBuffer());
       const parsed = workbook.worksheets.flatMap((sheet) => {

@@ -101,7 +101,7 @@ export function AdminReportWorkspace() {
   );
 
   const exportAccountingExcel = async () => {
-    const ExcelJS = (await import("exceljs")).default;
+    const ExcelJS = (await import("exceljs/dist/exceljs.bare.min.js")).default;
     const wb = new ExcelJS.Workbook();
 
     // Sheet 1: Invoicing Ledger
@@ -555,7 +555,7 @@ function groupsFor(
 }
 
 async function exportExcel(report: Report) {
-  const ExcelJS = (await import("exceljs")).default;
+  const ExcelJS = (await import("exceljs/dist/exceljs.bare.min.js")).default;
   const wb = new ExcelJS.Workbook();
   wb.creator = "TOKIN Transport";
   const ws = wb.addWorksheet("Vehicle Dispatch", {

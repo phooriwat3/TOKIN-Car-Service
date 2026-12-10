@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import ExcelJS from "exceljs";
+import ExcelJS from "exceljs/dist/exceljs.bare.min.js";
 import { Booking } from "@/lib/types";
 import { Field, Textarea } from "@/components/ui";
 

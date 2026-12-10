@@ -63,7 +63,7 @@ function LegacyReports() {
   );
 
   const exportExcel = async () => {
-    const ExcelJS = (await import("exceljs")).default;
+    const ExcelJS = (await import("exceljs/dist/exceljs.bare.min.js")).default;
     const workbook = new ExcelJS.Workbook();
     const bookings = workbook.addWorksheet("Bookings");
     bookings.columns = [
