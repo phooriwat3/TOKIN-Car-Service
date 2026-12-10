@@ -98,53 +98,65 @@ export function buildAssignmentPdf(
   value(assignment.numPassengers, margin + 126, y + 16, 35);
 
   y += 38;
-  sectionTitle("Route and purpose", y);
-  y += 12;
-  label("Pickup location", margin, y);
-  const pickupHeight = value(assignment.pickupLocation, margin, y + 7, 76);
-  label("Destination", margin + 94, y);
-  const destinationHeight = value(
-    assignment.destination,
-    margin + 94,
-    y + 7,
-    84,
-  );
-  y += Math.max(pickupHeight, destinationHeight) + 10;
-  label("Purpose", margin, y);
-  y += value(assignment.purpose, margin, y + 7, contentWidth) + 10;
+  if (assignment.pickupLocation || assignment.destination) {
+    sectionTitle("Route and purpose", y);
+    y += 12;
+    label("Pickup location", margin, y);
+    const pickupHeight = value(assignment.pickupLocation, margin, y + 7, 76);
+    label("Destination", margin + 94, y);
+    const destinationHeight = value(
+      assignment.destination,
+      margin + 94,
+      y + 7,
+      84,
+    );
+    y += Math.max(pickupHeight, destinationHeight) + 10;
+    if (assignment.purpose) {
+      label("Purpose", margin, y);
+      y += value(assignment.purpose, margin, y + 7, contentWidth) + 10;
+    }
+  }
 
-  sectionTitle("Vehicle and driver", y);
-  y += 12;
-  fill(colors.white);
-  stroke(colors.line);
-  pdf.roundedRect(margin, y, contentWidth, 42, 3, 3, "FD");
-  label("Vehicle", margin + 6, y + 9);
-  value(
-    `${assignment.vehicle.licensePlate} - ${assignment.vehicle.brand} ${assignment.vehicle.model}`,
-    margin + 6,
-    y + 17,
-    78,
-  );
-  label("Driver", margin + 98, y + 9);
-  value(assignment.driver.name || "Driver pending", margin + 98, y + 17, 73);
-  label("Vehicle color", margin + 6, y + 29);
-  value(assignment.vehicle.color, margin + 6, y + 37, 78);
-  label("Driver phone", margin + 98, y + 29);
-  value(assignment.driver.phone, margin + 98, y + 37, 73);
-  y += 52;
+  if (assignment.vehicle.licensePlate) {
+    sectionTitle("Vehicle and driver", y);
+    y += 12;
+    fill(colors.white);
+    stroke(colors.line);
+    pdf.roundedRect(margin, y, contentWidth, 42, 3, 3, "FD");
+    label("Vehicle", margin + 6, y + 9);
+    value(
+      `${assignment.vehicle.licensePlate} - ${assignment.vehicle.brand} ${assignment.vehicle.model}`,
+      margin + 6,
+      y + 17,
+      78,
+    );
+    label("Driver", margin + 98, y + 9);
+    value(assignment.driver.name || "Driver pending", margin + 98, y + 17, 73);
+    label("Vehicle color", margin + 6, y + 29);
+    value(assignment.vehicle.color, margin + 6, y + 37, 78);
+    label("Driver phone", margin + 98, y + 29);
+    value(assignment.driver.phone, margin + 98, y + 37, 73);
+    y += 52;
+  }
 
-  sectionTitle("Requester information", y);
-  y += 12;
-  label("Requester", margin, y);
-  value(assignment.requester.name, margin, y + 7, 78);
-  label("Department", margin + 94, y);
-  value(assignment.requester.department, margin + 94, y + 7, 84);
-  y += 19;
-  label("Email", margin, y);
-  value(assignment.requester.email, margin, y + 7, 78);
-  label("Employee ID", margin + 94, y);
-  value(assignment.requester.employeeId, margin + 94, y + 7, 84);
-  y += 22;
+  if (assignment.requester.name) {
+    sectionTitle("Requester information", y);
+    y += 12;
+    label("Requester", margin, y);
+    value(assignment.requester.name, margin, y + 7, 78);
+    label("Department", margin + 94, y);
+    value(assignment.requester.department, margin + 94, y + 7, 84);
+    y += 19;
+    label("Email", margin, y);
+    value(assignment.requester.email, margin, y + 7, 78);
+    label("Employee ID", margin + 94, y);
+    value(assignment.requester.employeeId, margin + 94, y + 7, 84);
+    y += 22;
+  } else {
+    sectionTitle("Passenger", y);
+    y += 12;
+    y += value(assignment.passengers.map((p) => p.name).join(", "), margin, y, contentWidth) + 5;
+  }
 
   if (assignment.notes) {
     fill([249, 250, 252]);
@@ -180,5 +192,30 @@ export function buildAssignmentPdf(
     { align: "right" },
   );
 
+  if ((assignment.transportUnits?.length ?? 0) > 1) {
+    pdf.addPage();
+    y = 22;
+    sectionTitle("Assigned vehicles and passengers", y);
+    y += 12;
+    const line = (message: string) => {
+      pdf.setFontSize(10);
+      color(colors.ink);
+      for (const row of pdf.splitTextToSize(message, contentWidth)) {
+        if (y > 276) { pdf.addPage(); y = 22; }
+        pdf.text(row, margin, y);
+        y += 6;
+      }
+    };
+    for (const unit of assignment.transportUnits ?? []) {
+      line([unit.licensePlate, unit.vehicleType, unit.driverName, unit.driverPhone].filter(Boolean).join(" - "));
+      if (unit.startTime) line(`${unit.startTime} - ${unit.endTime}  ${unit.pickup} to ${unit.destination}`);
+      for (const id of unit.employeeIds) {
+        const employee = assignment.overtimeEmployees.find((rider) => rider.employee_id === id);
+        const passenger = /^passenger[:-]\d+$/.test(id) ? assignment.passengers[Number(id.slice(10))] : null;
+        if (employee || passenger) line([employee?.employee_name ?? passenger?.name, employee?.bus_stop ?? passenger?.destination].filter(Boolean).join(" - "));
+      }
+      y += 5;
+    }
+  }
   return new Uint8Array(pdf.output("arraybuffer"));
 }

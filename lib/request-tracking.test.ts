@@ -30,6 +30,11 @@ describe("resolveRequestTrackingLink", () => {
       .toBe("/request/assignment?token=secure%2Btoken");
   });
 
+  it("preserves the read-only tracking route when a notification link is pasted", () => {
+    expect(resolveRequestTrackingLink("https://transport.example/request/track?token=fixture"))
+      .toBe("/request/track?token=fixture");
+  });
+
   it("uses the management route for existing tracking links and direct tokens", () => {
     const token = "secure-token-value-with-more-than-twenty-characters";
     expect(resolveRequestTrackingLink(token)).toBe(`/request/manage?token=${token}`);

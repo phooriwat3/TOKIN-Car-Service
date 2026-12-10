@@ -33,6 +33,18 @@ public static partial class PublicRequestEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
+        foreach (var purpose in new[] { "tracking", "assignment" })
+        {
+            endpoints.MapPost($"/api/v1/public/requests/{purpose}/access", async (ConfirmPublicRequestCommand command,
+                HttpContext context, CancellationToken ct) =>
+            {
+                context.Response.Headers.CacheControl = "private, no-store";
+                var service = context.RequestServices.GetService<Tokin.CarService.Infrastructure.PublicRequests.EmployeeTripAccess>();
+                if (service == null) return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+                var result = await service.ReadAsync(command.Token, purpose == "assignment", ct);
+                return result == null ? Results.NotFound() : Results.Ok(result);
+            }).WithMetadata(new RequestSizeLimitAttribute(4096)).RequireRateLimiting("public-request-submit").AllowAnonymous();
+        }
         return endpoints;
     }
 

@@ -9,6 +9,7 @@ using Tokin.CarService.Domain.ReferenceData;
 using Tokin.CarService.Domain.Security;
 using Tokin.CarService.Domain.Workflow;
 using Tokin.CarService.Infrastructure.Ga;
+using Tokin.CarService.Infrastructure.PublicRequests;
 using Tokin.CarService.Infrastructure.Persistence;
 
 namespace Tokin.CarService.Infrastructure.Workflow;
@@ -234,11 +235,21 @@ internal sealed class WorkflowOutboxProcessor(
     {
         using var payload = JsonDocument.Parse(message.PayloadJson);
         var root = payload.RootElement;
+        Uri ReadLink(string purpose, Guid bookingId, int revision, string subject)
+        {
+            var grant = new EmployeeTripAccess.Grant(bookingId, message.Id, message.EventType, subject, revision, now.AddDays(30));
+            var token = EmployeeTripAccess.Token(dataProtectionProvider, purpose, grant);
+            var path = purpose == "tracking" ? "track" : "assignment";
+            return new Uri(new Uri(configuration["WorkflowDelivery:AppBaseUrl"]!), $"/request/{path}?token={token}");
+        }
         if (message.EventType == GaPlanningService.EmployeeOrderEvent)
         {
             var delivery = await GaPlanningService.EmployeeDeliveryAsync(db, root.GetProperty("orderId").GetGuid(), message.Id, cancellationToken);
-            return delivery.HasValue ? new(message.DeduplicationKey, message.EventType, delivery.Value.Email,
-                "Your transport notice", delivery.Value.Body) : null;
+            if (!delivery.HasValue || message.TransportRequestId is not Guid bookingId) return null;
+            var revision = await db.TransportRequests.Where(x => x.Id == bookingId).Select(x => x.RevisionNumber)
+                .SingleAsync(cancellationToken);
+            return new(message.DeduplicationKey, message.EventType, delivery.Value.Email, "Your transport notice",
+                delivery.Value.Body, ReadLink("assignment", bookingId, revision, delivery.Value.Email), "View your assignment");
         }
         var requestId = root.GetProperty("requestId").GetGuid();
         var request = await db.TransportRequests.AsNoTracking()
@@ -296,7 +307,8 @@ internal sealed class WorkflowOutboxProcessor(
                 : $"\nGA note: {request.OtVerificationNote}";
             return Notification(request.RequesterEmail,
                 $"OT transport request {bookingNumber}: {result}",
-                $"Request {bookingNumber}: {messageText}{note}");
+                $"Request {bookingNumber}: {messageText}{note}",
+                ReadLink("tracking", requestId, request.RevisionNumber, request.RequesterEmail), "Track booking");
         }
 
         if (message.EventType == "request.ot_assignment.requester")
@@ -304,24 +316,11 @@ internal sealed class WorkflowOutboxProcessor(
             if (request.RequestType != TransportRequestType.Overtime
                 || request.Status != TransportRequestStatus.Assigned
                 || request.RevisionNumber != root.GetProperty("revision").GetInt32()) return null;
-            var units = await db.TransportUnits.AsNoTracking()
-                .Include(x => x.Riders).ThenInclude(x => x.OvertimeRider)
-                .Where(x => x.TransportAssignment.TransportRequestId == requestId)
-                .ToArrayAsync(cancellationToken);
-            if (units.Length == 0) return null;
+            if (!await db.TransportUnits.AnyAsync(x => x.TransportAssignment.TransportRequestId == requestId, cancellationToken)) return null;
             var date = request.UsingDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
-            var start = request.StartTime.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
-            var unitDetails = string.Join("\n", units.OrderBy(unit =>
-                int.TryParse(unit.UnitCode, System.Globalization.NumberStyles.None,
-                    System.Globalization.CultureInfo.InvariantCulture, out var number) ? number : int.MaxValue)
-                .ThenBy(unit => unit.UnitCode, StringComparer.Ordinal).Select(unit =>
-                $"Vehicle {unit.UnitCode}: {unit.VehicleType} ({unit.LicensePlate}); driver {DriverContact(unit)}. Riders: "
-                + string.Join(", ", unit.Riders.OrderBy(x => x.OvertimeRider.Sequence).Select(x =>
-                    $"{x.OvertimeRider.EmployeeName} ({x.OvertimeRider.BusStop})"))));
-            return Notification(request.RequesterEmail,
-                $"Vehicles assigned for OT request {bookingNumber}",
-                $"Transport is arranged for {bookingNumber} on {date} at {start}.\n{unitDetails}\n"
-                + "GA will send each driver their trip details through LINE.");
+            return Notification(request.RequesterEmail, $"Vehicles assigned for OT request {bookingNumber}",
+                $"Transport is arranged for {bookingNumber} on {date}.",
+                ReadLink("assignment", requestId, request.RevisionNumber, request.RequesterEmail), "View assignment");
         }
 
         static string DriverContact(TransportUnit unit) =>
@@ -341,7 +340,8 @@ internal sealed class WorkflowOutboxProcessor(
                 $"Vehicle assigned for transport request {bookingNumber}",
                 $"{date} at {start}. Vehicle: {unit.VehicleType} ({unit.LicensePlate}). "
                 + $"Driver: {DriverContact(unit)}.\n"
-                + "GA will share the trip details with the driver through LINE.");
+                + "GA will share the trip details with the driver through LINE.",
+                ReadLink("assignment", requestId, request.RevisionNumber, request.RequesterEmail), "View assignment");
         }
 
         if (message.EventType == "request.confirmation.requested")
@@ -406,8 +406,8 @@ internal sealed class WorkflowOutboxProcessor(
             return Notification(recipient,
                 $"Transport request {bookingNumber}: {request.Status}",
                 $"Transport request {bookingNumber} is now {request.Status}.{reason}",
-                editLink,
-                "Edit and resubmit request");
+                editLink ?? (isGa ? null : ReadLink("tracking", requestId, request.RevisionNumber, request.RequesterEmail)),
+                editLink != null ? "Edit and resubmit request" : isGa ? null : "Track booking");
         }
 
         if (request.Status != TransportRequestStatus.PendingApproval

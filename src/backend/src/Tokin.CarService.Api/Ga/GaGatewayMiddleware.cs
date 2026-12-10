@@ -35,7 +35,9 @@ internal sealed class GaGatewayMiddleware(RequestDelegate next, IConfiguration c
             return;
         }
 
-        if (context.Request.ContentLength > 64 * 1024)
+        var limit = HttpMethods.IsPost(context.Request.Method) && context.Request.Path == "/api/v1/ga/planning"
+            ? 256 * 1024 : 64 * 1024;
+        if (context.Request.ContentLength > limit)
         {
             context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
             return;
@@ -46,7 +48,7 @@ internal sealed class GaGatewayMiddleware(RequestDelegate next, IConfiguration c
         int read;
         while ((read = await context.Request.Body.ReadAsync(buffer, context.RequestAborted)) > 0)
         {
-            if (stream.Length + read > 64 * 1024)
+            if (stream.Length + read > limit)
             {
                 context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
                 return;

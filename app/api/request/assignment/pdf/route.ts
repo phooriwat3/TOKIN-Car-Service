@@ -12,7 +12,7 @@ export async function GET(request: NextRequest) {
   if (!result.assignment) {
     return NextResponse.json(
       { error: result.error || "Assignment unavailable." },
-      { status: 404 },
+      { status: 404, headers: { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" } },
     );
   }
 
@@ -32,15 +32,16 @@ export async function GET(request: NextRequest) {
         "Content-Disposition": `attachment; filename="TOKIN-Transport-${safeRequestNo}.pdf"`,
         "Cache-Control": "private, no-store, max-age=0",
         "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
       },
     });
-  } catch (cause) {
+  } catch {
     return NextResponse.json(
       {
         error:
-          cause instanceof Error ? cause.message : "Unable to generate PDF.",
+          "Unable to generate PDF.",
       },
-      { status: 500 },
+      { status: 500, headers: { "Cache-Control": "private, no-store" } },
     );
   }
 }

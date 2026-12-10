@@ -138,7 +138,7 @@ internal sealed partial class GaPlanningService(IDbContextFactory<CarServiceDbCo
         return result.ToArray();
     }
 
-    private static GaPlanningRun[] ReadRuns(PlanningDay? day) =>
+    internal static GaPlanningRun[] ReadRuns(PlanningDay? day) =>
         day == null ? [] : JsonSerializer.Deserialize<GaPlanningRun[]>(day.RunsJson)!;
 
     private static Guid BookingId(string key) => Guid.Parse(key.AsSpan(0, 36));
@@ -184,7 +184,7 @@ internal sealed partial class GaPlanningService(IDbContextFactory<CarServiceDbCo
     private static string Hour(TimeOnly time) => time.ToString("HH:mm", CultureInfo.InvariantCulture);
     private static bool Before(string first, string second) => string.CompareOrdinal(first, second) < 0;
 
-    private static IEnumerable<GaPlanningPassenger> Passengers(TransportRequest request)
+    internal static IEnumerable<GaPlanningPassenger> Passengers(TransportRequest request)
     {
         GaPlanningPassenger Passenger(string suffix, string name) => new($"{request.Id:D}/{suffix}", request.Id, request.BookingNumber,
             name, request.PickupLocation, request.Destination, Hour(request.StartTime), Hour(request.EndTime));

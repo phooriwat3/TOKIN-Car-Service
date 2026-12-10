@@ -188,6 +188,13 @@ public sealed partial class PublicRequestSqlServerTests
         var confirmed = await confirmationService.ConfirmAsync(match.Groups[1].Value, CancellationToken.None);
         Assert.Equal(first.RequestNo, confirmed?.RequestNo);
         Assert.Equal("PendingApproval", confirmed?.Status);
+        var tripAccess = scope.ServiceProvider.GetRequiredService<Tokin.CarService.Infrastructure.PublicRequests.EmployeeTripAccess>();
+        var trackingToken = confirmed!.TrackingUrl!.Split("token=")[1];
+        var ctRead = CancellationToken.None;
+        Assert.NotNull(await tripAccess.ReadAsync(trackingToken, false, ctRead));
+        Assert.Null(await tripAccess.ReadAsync(trackingToken, true, ctRead));
+        Assert.Null(await tripAccess.ReadAsync(match.Groups[1].Value, false, ctRead));
+        Assert.Null(await tripAccess.ReadAsync("invalid", true, ctRead));
         Assert.Null(await confirmationService.ConfirmAsync(match.Groups[1].Value, CancellationToken.None));
         Assert.True(await processor.ProcessOneAsync(CancellationToken.None));
         Assert.Equal(3, notificationSender.Sent.Count);
@@ -236,6 +243,13 @@ public sealed partial class PublicRequestSqlServerTests
         Assert.True(await processor.ProcessOneAsync(CancellationToken.None));
         Assert.Equal("phooriwat.pungpech@yageo.com", notificationSender.Sent[^1].RecipientEmail);
         Assert.Contains("AB-1234", notificationSender.Sent[^1].Message);
+        var documentToken = notificationSender.Sent[^1].ActionUrl!.Query.Split("token=")[1];
+        var document = System.Text.Json.JsonSerializer.Serialize(await tripAccess.ReadAsync(documentToken, true, ctRead));
+        Assert.Contains("AB-1234", document, StringComparison.Ordinal);
+        Assert.DoesNotContain("Test notes", document, StringComparison.Ordinal);
+        Assert.Null(await tripAccess.ReadAsync(documentToken, false, ctRead));
+        var tracked = System.Text.Json.JsonSerializer.SerializeToElement(await tripAccess.ReadAsync(trackingToken, false, ctRead));
+        Assert.NotNull(await tripAccess.ReadAsync(tracked.GetProperty("assignmentToken").GetString(), true, ctRead));
         Assert.False((await gaService.RecordDispatchAsync(gaId, first.RequestId,
             new GaDispatchCommand("copied"), CancellationToken.None))?.LineSent);
         Assert.True((await gaService.RecordDispatchAsync(gaId, first.RequestId,
@@ -253,10 +267,24 @@ public sealed partial class PublicRequestSqlServerTests
                     ["ConnectionStrings:PrimaryDatabase"] = connectionString,
                     ["GaGateway:SharedSecret"] = gatewaySecret,
                 }));
-            builder.ConfigureServices(services => services.AddInfrastructure(configuration));
+            builder.ConfigureServices(services =>
+            {
+                services.AddInfrastructure(configuration);
+                services.AddSingleton<TimeProvider>(clock);
+            });
         }))
         using (var client = apiFactory.CreateClient())
         {
+            var docEndpoint = "/api/v1/public/requests/assignment/access";
+            foreach (var wrongScope in new[] { "", trackingToken, match.Groups[1].Value })
+            {
+                using var denied = await client.PostAsJsonAsync(docEndpoint, new { token = wrongScope });
+                Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
+                Assert.True(denied.Headers.CacheControl?.NoStore);
+            }
+            using var currentDoc = await client.PostAsJsonAsync(docEndpoint, new { token = documentToken });
+            Assert.Equal(HttpStatusCode.OK, currentDoc.StatusCode);
+            Assert.Contains("AB-1234", await currentDoc.Content.ReadAsStringAsync(), StringComparison.Ordinal);
             using var unsigned = await client.GetAsync("/api/v1/ga/requests");
             Assert.Equal(HttpStatusCode.Unauthorized, unsigned.StatusCode);
             using var wrongRole = await SendSignedAsync("approver@yageo.com", HttpMethod.Get,
@@ -361,6 +389,11 @@ public sealed partial class PublicRequestSqlServerTests
             Assert.True(pilotVehicle.Active);
             Assert.Equal("company", pilotVehicle.Ownership);
             Assert.Null(pilotVehicle.ProviderId);
+
+            using var capacityFactory = apiFactory.WithWebHostBuilder(_ => { });
+            using var capacityClient = capacityFactory.CreateClient();
+            await GaPlanningVolumeChecks.VerifyAsync(verification, first.RequestId,
+                (path, body) => SendSignedAsync("ga.admin@yageo.com", HttpMethod.Post, path, body, sendClient: capacityClient));
 
             async Task<HttpResponseMessage> SendSignedAsync(
                 string email, HttpMethod method, string path, string? body, string? signedBody = null, int ageSeconds = 0, HttpClient? sendClient = null)
@@ -523,9 +556,14 @@ public sealed partial class PublicRequestSqlServerTests
                         [firstRiderId, secondRiderId])], null), CancellationToken.None));
         Assert.True(await processor.ProcessOneAsync(CancellationToken.None));
         Assert.Equal("phooriwat.pungpech@yageo.com", notificationSender.Sent[^1].RecipientEmail);
-        Assert.Contains("AB-1234", notificationSender.Sent[^1].Message);
-        Assert.Contains("CD-5678", notificationSender.Sent[^1].Message);
-        Assert.Contains("driver pending", notificationSender.Sent[^1].Message);
+        var otDocumentToken = notificationSender.Sent[^1].ActionUrl!.Query.Split("token=")[1];
+        var otDocument = System.Text.Json.JsonSerializer.Serialize(await tripAccess.ReadAsync(otDocumentToken, true, ctRead));
+        Assert.Contains("Overtime transport", otDocument, StringComparison.Ordinal);
+        foreach (var privateValue in new[] { "Test OT Rider", "Second OT Rider", "Bang Na", "AB-1234", "CD-5678", "Driver B", "0898765432" })
+        {
+            Assert.DoesNotContain(privateValue, otDocument, StringComparison.Ordinal);
+            Assert.DoesNotContain(privateValue, notificationSender.Sent[^1].Message, StringComparison.Ordinal);
+        }
         Assert.Equal(vehicle.Id, otAssigned.Units[0].VehicleId);
         Assert.Equal(string.Empty, otAssigned.Units[0].DriverName);
         await Assert.ThrowsAsync<GaAssignmentConflictException>(() => fleet.SaveDriverAsync(gaId,
@@ -590,6 +628,10 @@ public sealed partial class PublicRequestSqlServerTests
         await GaPlanningSqlChecks.VerifyAsync(scope.ServiceProvider, verification, gaId, first.RequestId);
         await GaPlanningEvidenceSqlChecks.VerifyAsync(scope.ServiceProvider, verification, gaId, first.RequestId);
         await VerifyOrdersAsync(scope.ServiceProvider, verification, processor, notificationSender, clock, gaId, first.RequestId, approverId);
+
+        clock.Advance(TimeSpan.FromDays(31));
+        Assert.Null(await tripAccess.ReadAsync(trackingToken, false, ctRead));
+        Assert.Null(await tripAccess.ReadAsync(documentToken, true, ctRead));
 
         async Task<WorkflowNotification[]> DecideAndVerifyAsync(
             WorkflowNotification notification,

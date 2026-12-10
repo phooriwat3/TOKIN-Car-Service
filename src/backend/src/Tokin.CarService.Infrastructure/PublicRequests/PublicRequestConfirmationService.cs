@@ -14,6 +14,7 @@ namespace Tokin.CarService.Infrastructure.PublicRequests;
 internal sealed class PublicRequestConfirmationService(
     IDbContextFactory<CarServiceDbContext> dbContextFactory,
     ISecureActionTokenService tokenService,
+    Microsoft.AspNetCore.DataProtection.IDataProtectionProvider protection,
     TimeProvider timeProvider) : IPublicRequestConfirmationService
 {
     public async Task<ConfirmPublicRequestResult?> ConfirmAsync(
@@ -97,7 +98,8 @@ internal sealed class PublicRequestConfirmationService(
             await transaction.CommitAsync(cancellationToken);
             return new ConfirmPublicRequestResult(
                 request.BookingNumber,
-                request.Status.ToString());
+                request.Status.ToString(), "/request/track?token=" + EmployeeTripAccess.Token(protection, "tracking",
+                    new(request.Id, accessToken.Id, "confirmation", request.RequesterEmail, request.RevisionNumber, utcNow.AddDays(30))));
         });
     }
 

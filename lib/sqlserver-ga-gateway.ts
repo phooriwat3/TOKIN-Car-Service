@@ -5,6 +5,29 @@ import { sqlServerApiBaseUrl } from "@/lib/sqlserver-backend";
 
 const noStore = { "Cache-Control": "no-store" };
 
+async function readLimitedBody(request: Request, limit: number) {
+  if (Number(request.headers.get("content-length")) > limit) return null;
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const bytes = Buffer.alloc(limit);
+  let length = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value.byteLength > limit - length) {
+        void reader.cancel().catch(() => undefined);
+        return null;
+      }
+      bytes.set(value, length);
+      length += value.byteLength;
+    }
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes.subarray(0, length));
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 export async function forwardGaRequest(request: Request, path: string, method: "GET" | "POST") {
   const base = sqlServerApiBaseUrl();
   const secret = process.env.GA_GATEWAY_SHARED_SECRET;
@@ -27,8 +50,9 @@ export async function forwardGaRequest(request: Request, path: string, method: "
     return Response.json({ error: "GA administrator access required." }, { status: 403, headers: noStore });
 
   try {
-    const body = method === "POST" ? await request.text() : "";
-    if (Buffer.byteLength(body, "utf8") > 64 * 1024)
+    const limit = path === "/api/v1/ga/planning" ? 256 * 1024 : 64 * 1024;
+    const body = method === "POST" ? await readLimitedBody(request, limit) : "";
+    if (body === null)
       return Response.json({ error: "Request is too large." }, { status: 413, headers: noStore });
     const timestamp = Math.floor(Date.now() / 1000).toString();
     const hash = createHash("sha256").update(body).digest("hex");

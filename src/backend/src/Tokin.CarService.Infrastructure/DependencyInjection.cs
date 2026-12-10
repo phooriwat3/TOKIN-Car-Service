@@ -45,6 +45,7 @@ public static class DependencyInjection
         ConfigureDataProtection(services, configuration, requireProtectedKeyRing);
         services.AddSingleton<TimeProvider>(TimeProvider.System);
         services.AddSingleton<ISecureActionTokenService, SecureActionTokenService>();
+        services.AddScoped<EmployeeTripAccess>();
         services.AddScoped<IPublicRequestSubmissionService, PublicRequestSubmissionService>();
         services.AddScoped<IPublicRequestConfirmationService, PublicRequestConfirmationService>();
         services.AddScoped<IPublicApprovalService, PublicApprovalService>();

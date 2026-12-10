@@ -16,6 +16,8 @@ import { EmployeeTripOverview } from "@/components/employee-trip-overview";
 import { statusLabel } from "@/lib/business";
 import { buildGoogleMapsUrl } from "@/components/google-map-links";
 
+export const metadata = { referrer: "no-referrer" as const, robots: { index: false, follow: false } };
+
 export default async function AssignmentPage({
   searchParams,
 }: {
@@ -76,6 +78,7 @@ export default async function AssignmentPage({
                 <p className="mt-1 text-sm text-gray-600">
                   {unit.brand} {unit.vehicleType}
                 </p>
+                {unit.startTime && <p className="mt-2 text-sm">{unit.startTime}&ndash;{unit.endTime} &middot; {unit.pickup} &rarr; {unit.destination}</p>}
               </Card>
               <Card className="min-w-0 p-4">
                 <div className="flex items-center gap-2 text-brand">
@@ -83,10 +86,10 @@ export default async function AssignmentPage({
                   <h3 className="font-bold">Driver {index + 1}</h3>
                 </div>
                 <p className="mt-2 break-words text-lg font-semibold">{unit.driverName || "Driver pending"}</p>
-                <p className="mt-1 flex items-center gap-2 break-all text-sm text-gray-600">
+                {unit.driverPhone && <p className="mt-1 flex items-center gap-2 break-all text-sm text-gray-600">
                   <Phone size={15} className="shrink-0" aria-hidden="true" />
-                  {unit.driverPhone || "-"}
-                </p>
+                  {unit.driverPhone}
+                </p>}
               </Card>
               <Card className="min-w-0 p-4 sm:col-span-2">
                 <div className="flex items-center gap-2 text-brand">
@@ -100,8 +103,8 @@ export default async function AssignmentPage({
                     const employee = assignment.overtimeEmployees.find(
                       (item) => item.employee_id === employeeId,
                     );
-                    const passengerIndex = employeeId.startsWith("passenger:")
-                      ? Number(employeeId.split(":")[1])
+                    const passengerIndex = /^passenger[:-]\d+$/.test(employeeId)
+                      ? Number(employeeId.slice(10))
                       : -1;
                     const passenger = passengerIndex >= 0
                       ? assignment.passengers[passengerIndex]
@@ -115,7 +118,7 @@ export default async function AssignmentPage({
                           {employee?.employee_name || passenger?.name || employeeId}
                         </p>
                         <p className="mt-1 text-xs text-gray-600">
-                          Drop-off: {employee?.bus_stop || assignment.destination || "-"}
+                          Drop-off: {employee?.bus_stop || passenger?.destination || assignment.destination || "-"}
                         </p>
                       </div>
                     );
@@ -125,7 +128,7 @@ export default async function AssignmentPage({
             </div>
           ))}
         </div>
-      ) : (
+      ) : assignment.vehicle.licensePlate ? (
         <div className="grid gap-3 sm:grid-cols-2">
           <Card className="min-w-0 p-4">
             <div className="flex items-center gap-2 text-brand">
@@ -156,7 +159,7 @@ export default async function AssignmentPage({
             </p>
           </Card>
         </div>
-      )}
+      ) : null}
 
       {assignment.notes && (
         <Card className="mt-4 bg-amber-50 p-4">
@@ -169,15 +172,15 @@ export default async function AssignmentPage({
 
       <Card className="mt-4 p-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Info label="Requester" value={assignment.requester.name} />
-          <Info label="Department" value={assignment.requester.department} />
+          {assignment.requester.name && <Info label="Requester" value={assignment.requester.name} />}
+          {assignment.requester.department && <Info label="Department" value={assignment.requester.department} />}
           <Info label="Passengers" value={String(assignment.numPassengers)} />
-          <Info label="Purpose" value={assignment.purpose} />
+          {assignment.purpose && <Info label="Purpose" value={assignment.purpose} />}
         </div>
       </Card>
         </div>
         <div className="order-first min-w-0 lg:order-last">
-          <EmployeeTripOverview
+          {assignment.pickupLocation || assignment.destination ? <EmployeeTripOverview
             service={assignment.requestType === "overtime" ? "Overtime transport" : "Off-site booking"}
             pickup={assignment.pickupLocation}
             destination={assignment.destination}
@@ -185,9 +188,12 @@ export default async function AssignmentPage({
             startTime={assignment.startTime}
             endTime={assignment.endTime}
             title="Confirmed trip"
-          />
+          /> : <Card className="p-4">
+            <h2 className="font-bold">Confirmed trip</h2>
+            <p className="mt-2">{assignment.usingDate} &middot; {assignment.startTime}&ndash;{assignment.endTime}</p>
+          </Card>}
         <div className="mt-6 flex flex-wrap gap-3">
-          <a
+          {assignment.pickupLocation && assignment.destination && <a
             href={directionsUrl}
             target="_blank"
             rel="noreferrer"
@@ -195,7 +201,7 @@ export default async function AssignmentPage({
           >
             <MapPin size={17} aria-hidden="true" />
             Get directions
-          </a>
+          </a>}
           <a
             href={pdfUrl}
             className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border border-line bg-white px-4 text-sm font-semibold text-ink hover:bg-canvas"

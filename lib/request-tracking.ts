@@ -21,8 +21,8 @@ export function resolveRequestTrackingLink(input: string): string | null {
   let pathname = "/request/manage";
   try {
     const url = new URL(input.trim(), "https://transport.local");
-    if (url.pathname === "/request/assignment" && url.searchParams.has("token")) {
-      pathname = "/request/assignment";
+    if (["/request/assignment", "/request/track"].includes(url.pathname) && url.searchParams.has("token")) {
+      pathname = url.pathname;
     }
   } catch {
     // Direct legacy tokens use the management route.

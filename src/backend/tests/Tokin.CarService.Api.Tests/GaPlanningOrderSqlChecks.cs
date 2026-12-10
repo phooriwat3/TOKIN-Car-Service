@@ -102,6 +102,14 @@ public sealed partial class PublicRequestSqlServerTests
         Assert.Equal(person.Email, sender.Sent[^1].RecipientEmail);
         Assert.Equal(employeePreview.Body, sender.Sent[^1].Message);
         Assert.Equal("accepted", (await planning.OrdersAsync(actor, date, ct)).Single(x => x.Id == notice.Id).Status);
+        var tripAccess = services.GetRequiredService<Tokin.CarService.Infrastructure.PublicRequests.EmployeeTripAccess>();
+        var docToken = sender.Sent[^1].ActionUrl!.Query.Split("token=")[1];
+        var projection = System.Text.Json.JsonSerializer.Serialize(await tripAccess.ReadAsync(docToken, true, ct));
+        Assert.Contains("ORDER-0", projection, StringComparison.Ordinal);
+        Assert.Contains(person.FullName, projection, StringComparison.Ordinal);
+        foreach (var privateValue in new[] { "Other rider", "private@example.invalid", "Private business", "0800000000" })
+            Assert.DoesNotContain(privateValue, projection, StringComparison.Ordinal);
+        Assert.Null(await tripAccess.ReadAsync(docToken, false, ct));
         var other = employeeSelection with { RunIds = [runs[1].Id],
             PassengerKey = roster.Passengers.Single(x => x.BookingId == bookings[1] && x.Name == person.FullName).Key };
         var second = await Act(Confirm(other, await Act(other)));
@@ -109,6 +117,7 @@ public sealed partial class PublicRequestSqlServerTests
         Assert.True(await processor.ProcessOneAsync(ct));
         await db.UserAccounts.Where(x => x.Id == employee).ExecuteUpdateAsync(s =>
             s.SetProperty(x => x.Email, "changed-inbox@example.invalid"), ct);
+        Assert.Null(await tripAccess.ReadAsync(docToken, true, ct));
         var sends = sender.Sent.Count;
         clock.Advance(TimeSpan.FromMinutes(3));
         Assert.True(await processor.ProcessOneAsync(ct));
@@ -122,6 +131,7 @@ public sealed partial class PublicRequestSqlServerTests
         await planning.SaveAsync(actor, new(date, day.Version, runs.Where(x => x.Id != runs[2].Id).ToArray()), ct);
         Assert.True(await processor.ProcessOneAsync(ct));
         Assert.Equal(sends, sender.Sent.Count);
+        Assert.Null(await tripAccess.ReadAsync(docToken, true, ct));
         var history = await planning.OrdersAsync(actor, date, ct);
         Assert.Equal("failed", history.Single(x => x.Id == obsolete.Id).Status);
         Assert.Equal(preview.Body, history.Single(x => x.Id == orders[0].Id).Body);

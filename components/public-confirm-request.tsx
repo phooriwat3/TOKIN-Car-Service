@@ -15,6 +15,7 @@ type Confirmation = {
   requestNo: string;
   status: string;
   manageUrl?: string;
+  trackingUrl?: string;
   alreadyConfirmed?: boolean;
 };
 
@@ -100,7 +101,9 @@ export default function PublicConfirmRequest({
             origin="Requester confirmation"
             destination="Approval / verification queue"
             footer={
-              confirmation.manageUrl ? <a
+              confirmation.trackingUrl ? <Link href={confirmation.trackingUrl}
+                className="inline-flex min-h-11 items-center rounded-md bg-brand px-5 font-semibold text-white">Track your booking</Link>
+                : confirmation.manageUrl ? <a
                 href={confirmation.manageUrl}
                 className="inline-flex h-11 w-full items-center justify-center rounded-md bg-brand px-5 text-sm font-semibold text-white shadow-btn hover:bg-brand-dark"
               >
