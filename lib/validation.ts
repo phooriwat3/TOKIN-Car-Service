@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { getBangkokDateString } from "@/lib/date-format";
+import { getBangkokDateString } from "./date-format";
 export const bookingSchema = z
   .object({
     category: z.enum([
@@ -17,17 +17,17 @@ export const bookingSchema = z
     purpose: z.string().min(10),
     numPassengers: z
       .number({
-        required_error: "Number of passengers is required",
-        invalid_type_error: "Enter a valid passenger count",
+        error: (issue) =>
+          issue.input === undefined
+            ? "Number of passengers is required"
+            : "Enter a valid passenger count",
       })
-      .int("Enter a valid passenger count")
-      .min(1, "Number of passengers must be at least 1")
+      .int({ error: "Enter a valid passenger count" })
+      .min(1, { error: "Number of passengers must be at least 1" })
       .max(20),
     meetingPoint: z.enum(["front_area", "loading_area"]),
     vehicleTypePref: z.enum(["van", "car", "pickup", "other", "any"]),
     driverRequired: z.boolean(),
-    urgent: z.boolean(),
-    urgentReason: z.string().optional(),
     afterHours: z.boolean(),
     overtimeTransport: z.boolean(),
     passengerNames: z.string().optional(),
@@ -39,12 +39,6 @@ export const bookingSchema = z
         path: ["endTime"],
         message: "End time must be after start time",
       });
-    if (d.urgent && !d.urgentReason?.trim())
-      ctx.addIssue({
-        code: "custom",
-        path: ["urgentReason"],
-        message: "Urgent reason is required",
-      });
     if (d.overtimeTransport && !d.passengerNames?.trim())
       ctx.addIssue({
         code: "custom",
@@ -52,7 +46,7 @@ export const bookingSchema = z
         message: "Passenger list is required",
       });
     const todayStr = getBangkokDateString();
-    if (!d.urgent && d.usingDate <= todayStr)
+    if (d.usingDate <= todayStr)
       ctx.addIssue({
         code: "custom",
         path: ["usingDate"],
@@ -76,3 +70,13 @@ export const tripCompleteSchema = z.object({
   parkingFee: z.coerce.number().min(0),
   remarks: z.string().optional(),
 });
+
+export function normalizeThaiPhone(phone: string): string {
+  return phone.replace(/[-\s]/g, "").trim();
+}
+
+export function isValidThaiMobilePhone(phone?: string): boolean {
+  if (!phone) return false;
+  const cleaned = normalizeThaiPhone(phone);
+  return /^0[689]\d{8}$/.test(cleaned);
+}

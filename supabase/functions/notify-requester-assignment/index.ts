@@ -1,7 +1,8 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, json } from "../_shared/http.ts";
 import { randomToken, sha256Hex } from "../_shared/request-access.ts";
-import { assignmentEmail } from "../_shared/email-template.ts";
+import { getTeamsDestination, postTeamsNotification } from "../_shared/teams-delivery.ts";
+import { assignmentCard } from "../_shared/audience-adaptive-card.ts";
 
 const appBaseUrl = () => {
   const configured = Deno.env.get("APP_BASE_URL")?.trim().replace(/\/+$/, "");
@@ -34,10 +35,10 @@ Deno.serve(async (request: Request) => {
     });
     const { data: profile } = await db
       .from("profiles")
-      .select("role")
+      .select("role,is_active")
       .eq("id", authData.user.id)
       .single();
-    if (profile?.role !== "admin")
+    if (profile?.role !== "admin" || profile.is_active !== true)
       return json({ error: "Admin access required." }, 403);
 
     const body = await request.json();
@@ -46,14 +47,12 @@ Deno.serve(async (request: Request) => {
       .from("bookings")
       .select(
         `
-      id,booking_no,revision_no,request_type,request_origin,requester_name,requester_email,requester_department,using_date,start_time,end_time,pickup_location,destination,purpose,num_passengers,
+      id,booking_no,revision_no,request_type,requester_email,using_date,start_time,end_time,pickup_location,destination,
       vehicle_assignments(
-        vehicle_id,driver_id,notes,manual_transport_units,
+        manual_transport_units,
         vehicle:vehicles(license_plate,brand,model),
-        driver:drivers(full_name,phone)
-      ),
-      booking_passengers(name,seq),
-      overtime_employees(*)
+        driver:drivers(full_name)
+      )
     `,
       )
       .eq("id", bookingId)
@@ -86,23 +85,8 @@ Deno.serve(async (request: Request) => {
           brand: vehicle.brand,
           model: vehicle.model,
         };
-    const emailDriver = primaryManualUnit
-      ? {
-          name: primaryManualUnit.driverName,
-          phone: primaryManualUnit.driverPhone ?? "",
-        }
-      : { name: driver.full_name, phone: driver.phone };
-    const overtimeStops = Array.from(
-      new Set(
-        (booking.overtime_employees ?? [])
-          .filter((employee: any) => employee.transport_required)
-          .map((employee: any) => String(employee.bus_stop ?? "").trim())
-          .filter(Boolean),
-      ),
-    );
-    const emailDestination = booking.request_type === "overtime" && overtimeStops.length
-      ? overtimeStops.join(" → ")
-      : booking.destination;
+    const overtime = booking.request_type === "overtime";
+    const driverName = primaryManualUnit ? primaryManualUnit.driverName || "Driver pending" : driver.full_name;
 
     const documentToken = randomToken();
     const documentTokenHash = await sha256Hex(documentToken);
@@ -132,8 +116,8 @@ Deno.serve(async (request: Request) => {
       });
     if (tokenError) throw tokenError;
 
-    const flowUrl = Deno.env.get("POWER_AUTOMATE_ASSIGNMENT_EMAIL_FLOW_URL");
-    if (!flowUrl) {
+    const teams = getTeamsDestination(Deno.env);
+    if (!teams) {
       await db
         .from("bookings")
         .update({ requester_notification_status: "not_configured" })
@@ -147,159 +131,54 @@ Deno.serve(async (request: Request) => {
       });
     }
 
-    const { data: allVehicles } = await db
-      .from("vehicles")
-      .select("id,license_plate,brand,model");
-    const { data: allDrivers } = await db
-      .from("drivers")
-      .select("id,full_name,phone");
-    const vehicleMap = new Map((allVehicles ?? []).map((v: any) => [v.id, v]));
-    const driverMap = new Map((allDrivers ?? []).map((d: any) => [d.id, d]));
-
-    const employeeAssignments = (booking.overtime_employees ?? [])
-      .filter((e: any) => e.transport_required && e.employee_email)
-      .map((e: any) => {
-        const manualUnit = transportUnits.find(
-          (unit: any) =>
-            Array.isArray(unit.employeeIds) &&
-            unit.employeeIds.includes(e.employee_id),
-        );
-        const eVehicle = vehicleMap.get(e.assigned_vehicle_id) || vehicle;
-        const eDriver = driverMap.get(e.assigned_driver_id) || driver;
-        return {
-          employeeId: e.employee_id,
-          employeeName: e.employee_name,
-          employeeEmail: e.employee_email,
-          busStop: e.bus_stop,
-          vehicle: manualUnit
-            ? {
-                licensePlate: manualUnit.licensePlate,
-                brand: manualUnit.brand,
-                model: manualUnit.vehicleType,
-              }
-            : {
-                licensePlate: eVehicle?.license_plate ?? "",
-                brand: eVehicle?.brand ?? "",
-                model: eVehicle?.model ?? "",
-              },
-          driver: manualUnit
-            ? {
-                name: manualUnit.driverName,
-                phone: manualUnit.driverPhone ?? "",
-              }
-            : { name: eDriver?.full_name ?? "", phone: eDriver?.phone ?? "" },
-        };
-      });
-    const assignmentEmailTemplate = assignmentEmail({
+    const adaptiveCard = assignmentCard({
       requestNo: booking.booking_no,
       requestType: booking.request_type,
-      requestOrigin: booking.request_origin,
-      requesterName: booking.requester_name,
-      requesterDepartment: booking.requester_department,
       usingDate: booking.using_date,
       startTime: String(booking.start_time).slice(0, 5),
       endTime: String(booking.end_time).slice(0, 5),
-      pickupLocation: booking.pickup_location,
-      destination: emailDestination,
-      purpose: booking.purpose,
-      vehicle: emailVehicle,
-      driver: emailDriver,
-      transportUnits,
-      notes: assignment.notes ?? "",
-      overtimeEmployees:
-        booking.request_type === "outside_company"
-          ? (booking.booking_passengers?.length
-              ? booking.booking_passengers
-              : Array.from(
-                  { length: booking.num_passengers },
-                  (_item, index) => ({
-                    name: `Passenger ${index + 1}`,
-                    seq: index,
-                  }),
-                )
-            )
-              .sort((a: any, b: any) => a.seq - b.seq)
-              .map((passenger: any, index: number) => ({
-                employeeId: `passenger:${index}`,
-                employeeName: passenger.name,
-                workDescription: "",
-                workStart: "",
-                workEnd: "",
-                totalWeeklyHours: 0,
-                transportRequired: true,
-                busStop: booking.destination,
-              }))
-          : (booking.overtime_employees ?? []).map((employee: any) => ({
-              employeeId: employee.employee_id,
-              employeeName: employee.employee_name,
-              workDescription: employee.work_description,
-              workStart: employee.work_start,
-              workEnd: employee.work_end,
-              totalWeeklyHours: employee.total_weekly_hours,
-              transportRequired: employee.transport_required,
-              busStop: employee.bus_stop,
-            })),
+      pickupLocation: overtime ? "" : booking.pickup_location,
+      destination: overtime ? "" : booking.destination,
       viewUrl,
       pdfUrl,
       expiresAt: documentExpiresAt,
+      vehicleLabel: overtime ? "" : [
+        emailVehicle.licensePlate,
+        emailVehicle.brand,
+        emailVehicle.model,
+      ].filter(Boolean).join(" - "),
+      driverName: overtime ? "" : driverName,
+      transportUnitCount: overtime ? undefined : transportUnits.length || 1,
     });
 
-    const response = await fetch(flowUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+    let delivered = false;
+    try {
+      const response = await postTeamsNotification(teams, {
+        event: "assignment.confirmed",
+        audience: "requester",
         requestId: booking.id,
         requestNo: booking.booking_no,
-        requestType: booking.request_type,
-        formLabel: booking.request_type === "overtime"
-          ? "OVERTIME TRANSPORT"
-          : "OFF-SITE BUSINESS TRANSPORT",
-        requestOrigin: booking.request_origin,
-        requester: {
-          name: booking.requester_name,
-          email: booking.requester_email,
-          department: booking.requester_department ?? "",
-        },
-        department: booking.requester_department ?? "",
-        usingDate: booking.using_date,
-        startTime: String(booking.start_time).slice(0, 5),
-        endTime: String(booking.end_time).slice(0, 5),
-        pickupLocation: booking.pickup_location,
-        destination: emailDestination,
-        purpose: booking.purpose,
-        vehicle: emailVehicle,
-        driver: emailDriver,
-        transportUnits,
-        notes: assignment.notes ?? "",
-        teamsNotification: {
-          event: "transport_assigned",
-          audience: "requester",
-          priority: "normal",
-          title: "Transport assigned",
-          message: `${booking.booking_no} · ${emailDestination} · ${String(booking.start_time).slice(0, 5)}`,
-          actionUrl: viewUrl,
-        },
-        employeeAssignments,
-        viewUrl,
-        pdfUrl,
-        expiresAt: documentExpiresAt,
-        ...assignmentEmailTemplate,
-      }),
-    });
-    const notificationStatus = response.ok ? "sent" : "failed";
+        recipient: { email: booking.requester_email },
+        adaptiveCard,
+      });
+      delivered = response.ok;
+    } catch {
+      delivered = false;
+    }
+    const notificationStatus = delivered ? "sent" : "failed";
     await db
       .from("bookings")
       .update({ requester_notification_status: notificationStatus })
       .eq("id", booking.id);
     return json(
       {
-        ok: response.ok,
+        ok: delivered,
         notificationStatus,
         viewUrl,
         pdfUrl,
         expiresAt: documentExpiresAt,
       },
-      response.ok ? 200 : 502,
+      delivered ? 200 : 502,
     );
   } catch (cause) {
     return json(

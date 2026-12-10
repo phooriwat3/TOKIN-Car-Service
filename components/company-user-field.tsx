@@ -16,6 +16,7 @@ export type CompanyUser = {
 };
 
 export function CompanyUserField({
+  invalid = false,
   label,
   inputId,
   describedBy,
@@ -28,6 +29,7 @@ export function CompanyUserField({
 }: {
   label: React.ReactNode;
   inputId?: string;
+  invalid?: boolean;
   describedBy?: string;
   value: string;
   onChange: (val: string) => void;
@@ -145,9 +147,10 @@ export function CompanyUserField({
   }, []);
 
   const inputContent = (
-    <div className="relative">
+    <div className="relative [--field-end:40px]">
       <Input
         id={inputId}
+        aria-invalid={invalid || undefined}
         role="combobox"
         aria-autocomplete="list"
         aria-expanded={showDropdown && results.length > 0}
@@ -176,7 +179,7 @@ export function CompanyUserField({
         }}
       />
       {searching && (
-        <div className="pointer-events-none absolute inset-y-0 right-3 flex items-center">
+        <div className="pointer-events-none absolute bottom-0 right-3 top-[7px] flex items-center">
           <Loader2 className="h-4 w-4 animate-spin text-brand" />
         </div>
       )}

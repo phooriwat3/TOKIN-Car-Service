@@ -31,7 +31,6 @@ Deno.serve(async (request) => {
       using_date,start_time,end_time,pickup_location,destination,purpose,
       meeting_point,with_staff,num_passengers,created_at,updated_at,
       booking_passengers(name,seq),
-      overtime_employees(employee_id,employee_name,bus_stop,transport_required,seq),
       vehicle_assignments(
         assigned_at,notes,manual_transport_units,
         vehicle:vehicles(license_plate,brand,model,color,capacity),
@@ -53,13 +52,14 @@ Deno.serve(async (request) => {
     const vehicle = Array.isArray(assignment?.vehicle) ? assignment.vehicle[0] : assignment?.vehicle;
     const driver = Array.isArray(assignment?.driver) ? assignment.driver[0] : assignment?.driver;
     const transportUnits = Array.isArray(assignment?.manual_transport_units) ? assignment.manual_transport_units : [];
+    const overtime = booking.request_type === "overtime";
     const primaryManualUnit = transportUnits[0];
     if (!assignment || (!primaryManualUnit && (!vehicle || !driver))) return json({ error: 'Assignment details are incomplete.' }, 409);
-    const publicVehicle = primaryManualUnit
+    const publicVehicle = overtime ? { licensePlate: "", brand: "", model: "", color: "", capacity: 0 } : primaryManualUnit
       ? { licensePlate: primaryManualUnit.licensePlate, brand: primaryManualUnit.brand, model: primaryManualUnit.vehicleType, color: '', capacity: 0 }
       : { licensePlate: vehicle.license_plate, brand: vehicle.brand, model: vehicle.model, color: vehicle.color ?? '', capacity: vehicle.capacity };
-    const publicDriver = primaryManualUnit
-      ? { name: primaryManualUnit.driverName, phone: primaryManualUnit.driverPhone ?? '' }
+    const publicDriver = overtime ? { name: "", phone: "" } : primaryManualUnit
+      ? { name: primaryManualUnit.driverName || "Driver pending", phone: primaryManualUnit.driverPhone ?? '' }
       : { name: driver.full_name, phone: driver.phone ?? '' };
 
     await db.from('request_access_tokens')
@@ -81,22 +81,28 @@ Deno.serve(async (request) => {
         usingDate: booking.using_date,
         startTime: String(booking.start_time).slice(0, 5),
         endTime: String(booking.end_time).slice(0, 5),
-        pickupLocation: booking.pickup_location,
-        destination: booking.destination,
-        purpose: booking.purpose,
+        pickupLocation: overtime ? '' : booking.pickup_location,
+        destination: overtime ? '' : booking.destination,
+        purpose: overtime ? 'Overtime transport' : booking.purpose,
         meetingPoint: booking.meeting_point,
         withStaff: booking.with_staff,
         numPassengers: booking.num_passengers,
-        passengers: booking.booking_passengers?.length
+        passengers: overtime ? [] : booking.booking_passengers?.length
           ? booking.booking_passengers
           : Array.from({ length: booking.num_passengers }, (_item, index) => ({
               name: `Passenger ${index + 1}`, seq: index,
             })),
-        overtimeEmployees: booking.overtime_employees ?? [],
+        overtimeEmployees: [],
         vehicle: publicVehicle,
         driver: publicDriver,
-        transportUnits,
-        notes: assignment.notes ?? '',
+        transportUnits: overtime ? [] : transportUnits.map(unit => ({
+          unitId: unit.unitId, licensePlate: unit.licensePlate, brand: unit.brand,
+          vehicleType: unit.vehicleType, driverName: unit.driverName, driverPhone: unit.driverPhone,
+          employeeIds: Array.isArray(unit.employeeIds)
+            ? unit.employeeIds.filter((id: unknown) => typeof id === "string" && /^passenger:\d+$/.test(id))
+            : [],
+        })),
+        notes: overtime ? '' : assignment.notes ?? '',
         assignedAt: assignment.assigned_at,
         createdAt: booking.created_at,
         updatedAt: booking.updated_at,

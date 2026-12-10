@@ -63,7 +63,7 @@ function LegacyReports() {
   );
 
   const exportExcel = async () => {
-    const ExcelJS = (await import("exceljs")).default;
+    const ExcelJS = (await import("exceljs/dist/exceljs.bare.min.js")).default;
     const workbook = new ExcelJS.Workbook();
     const bookings = workbook.addWorksheet("Bookings");
     bookings.columns = [
@@ -245,13 +245,13 @@ function LegacyReports() {
                 key={group.key}
                 className="overflow-hidden break-inside-avoid"
               >
-                <div className="flex flex-wrap justify-between gap-3 bg-brand px-5 py-4 text-white">
+                <div className="flex flex-wrap justify-between gap-3 border-b border-line bg-surface-2 px-5 py-4 text-ink">
                   <div>
-                    <p className="text-xs font-semibold uppercase text-blue-100">
+                    <p className="text-xs font-semibold uppercase text-gray-600">
                       Vehicle
                     </p>
                     <h3 className="text-xl font-bold">{group.licensePlate}</h3>
-                    <p className="text-sm text-blue-100">
+                    <p className="text-sm text-gray-600">
                       {group.brand} {group.vehicleType}
                     </p>
                   </div>
@@ -259,10 +259,10 @@ function LegacyReports() {
                     <p>
                       {group.usingDate} ? {group.startTime} - {group.endTime}
                     </p>
-                    <p className="mt-1 text-blue-100">{group.requestNo}</p>
+                    <p className="mt-1 text-gray-600">{group.requestNo}</p>
                   </div>
                 </div>
-                <div className="grid gap-3 border-b border-line bg-blue-50 px-5 py-3 text-sm sm:grid-cols-2">
+                <div className="grid gap-3 border-b border-line bg-surface-2 px-5 py-3 text-sm sm:grid-cols-2">
                   <p>
                     <span className="text-gray-500">Driver:</span>{" "}
                     <strong>{group.driverName}</strong>

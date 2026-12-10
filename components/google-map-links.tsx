@@ -1,7 +1,7 @@
 import { Route } from "lucide-react";
 import { destinationStops } from "@/lib/route-stops";
 
-function mapsUrl(
+export function buildGoogleMapsUrl(
   mode: "search" | "directions",
   origin: string,
   destination: string,
@@ -33,13 +33,13 @@ export function GoogleMapLinks({
     "inline-flex h-9 items-center justify-center gap-2 rounded-md px-3 text-sm font-semibold transition";
   return (
     <div
-      className={`flex flex-wrap gap-2 ${compact ? "" : "rounded-lg border border-blue-100 bg-blue-50 p-3"}`}
+      className={`flex flex-wrap gap-2 ${compact ? "" : "rounded-lg border border-line bg-surface-2 p-3"}`}
     >
       <a
-        href={mapsUrl("directions", origin, destination)}
+        href={buildGoogleMapsUrl("directions", origin, destination)}
         target="_blank"
         rel="noopener noreferrer"
-        className={`${base} bg-brand text-white hover:bg-[#194786]`}
+        className={`${base} bg-brand text-white hover:bg-brand-800`}
       >
         <Route size={16} />
         View route

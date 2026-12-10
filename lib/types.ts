@@ -1,6 +1,8 @@
-export type Role = "requester" | "approver" | "admin" | "driver";
+export type Role = "requester" | "approver" | "admin" | "driver" | "finance" | "executive" | "auditor";
+export type DataLifecycleStatus = "hot" | "cold" | "anonymized";
 export type BookingStatus =
   | "draft"
+  | "pending_requester_confirmation"
   | "pending_approval"
   | "pending_ot_verification"
   | "changes_requested"
@@ -35,7 +37,16 @@ export interface User {
   department: string;
   role: Role;
 }
+export interface ServiceProvider {
+  id: string;
+  companyName: string;
+  contactNumber: string | null;
+  active: boolean;
+}
 export interface Vehicle {
+  ownership?: "company" | "regular_hire" | "temporary";
+  providerId?: string | null;
+  contactNumber?: string | null;
   id: string;
   licensePlate: string;
   brand: string;
@@ -43,7 +54,7 @@ export interface Vehicle {
   type: VehicleType;
   capacity: number;
   color: string;
-  year: number;
+  year?: number;
   active: boolean;
   notes?: string;
 }
@@ -59,12 +70,15 @@ export interface Driver {
   notes?: string;
 }
 export interface ManualTransportUnit {
+  vehicleId?: string;
   unitId: string;
   licensePlate: string;
   brand: string;
   vehicleType: string;
   driverName: string;
   driverPhone: string;
+  contractorName?: string;
+  tripRateThb?: number;
   employeeIds: string[];
 }
 export interface TransportUnitMemory {
@@ -80,6 +94,8 @@ export interface TransportUnitMemory {
 export interface Assignment {
   vehicleId?: string;
   driverId?: string;
+  contractorName?: string;
+  tripRateThb?: number;
   manualTransportUnits?: ManualTransportUnit[];
   assignedAt: string;
   notes?: string;
@@ -101,6 +117,7 @@ export interface OvertimeEmployee {
   employeeId: string;
   employeeName: string;
   employeeEmail?: string;
+  employeePhone?: string;
   workDescription: string;
   workStart: string;
   workEnd: string;
@@ -140,6 +157,7 @@ export interface Booking {
   requesterId: string;
   requesterName: string;
   requesterEmail?: string;
+  requesterPhone?: string;
   requesterEmployeeId?: string;
   department: string;
   status: BookingStatus;
@@ -162,8 +180,6 @@ export interface Booking {
   withStaff?: boolean;
   vehicleTypePref: VehicleType | "any";
   driverRequired: boolean;
-  urgent: boolean;
-  urgentReason?: string;
   afterHours: boolean;
   overtimeTransport: boolean;
   sourceSystem?: "transport_portal" | "tiger_space";
@@ -171,6 +187,7 @@ export interface Booking {
   sourceConfirmed?: boolean;
   requestOrigin?: RequestOrigin;
   createdByName?: string;
+  createdById?: string;
   otVerificationStatus?: OtVerificationStatus;
   otVerificationMode?: OtVerificationMode;
   otVerifiedAt?: string;
@@ -208,6 +225,10 @@ export interface AppNotification {
 }
 
 export interface AppData {
+  transportOrders?: import("./transport-orders").DemoOrderRecord[];
+  verifiedRoutes?: import("./planning-recommendations").VerifiedRoute[];
+  planningDays?: Record<string, { version: number; runs: (import("./transport-planning").PlanningRun & { savedProviderId?: string | null })[] }>;
+  serviceProviders?: ServiceProvider[];
   bookings: Booking[];
   vehicles: Vehicle[];
   drivers: Driver[];

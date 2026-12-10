@@ -3,18 +3,13 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Eye, EyeOff, Lock, Mail } from "lucide-react";
+import { Eye, EyeOff, Lock, Mail } from "lucide-react";
 import type { Role } from "@/lib/types";
 import { landingPathForRole } from "@/lib/role-routes";
 import { useApp } from "@/components/app-provider";
 import { Button, Field, Input } from "@/components/ui";
 import { BrandLogo } from "@/components/brand";
-
-const loginNotes = [
-  "Track each request from submission to completion",
-  "Keep approvals and assignments in one record",
-  "Receive route and vehicle updates by email",
-];
+import { privilegedRoles } from "@/lib/route-access";
 
 export function LoginPortal() {
   const expectedRole: Role = "admin";
@@ -26,7 +21,6 @@ export function LoginPortal() {
     role,
     setRole,
     signIn,
-    signInWithMicrosoft,
     signOut,
   } = useApp();
   const router = useRouter();
@@ -34,7 +28,6 @@ export function LoginPortal() {
   const [password, setPassword] = useState("");
   const [showPass, setShowPass] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [microsoftSubmitting, setMicrosoftSubmitting] = useState(false);
 
   const enterDemo = (nextRole: Role) => {
     setRole(nextRole);
@@ -53,28 +46,19 @@ export function LoginPortal() {
     }
   };
 
-  const submitMicrosoft = async () => {
-    setMicrosoftSubmitting(true);
-    try {
-      await signInWithMicrosoft("/admin/bookings");
-    } catch {
-      setMicrosoftSubmitting(false);
-    }
-  };
-
   useEffect(() => {
     if (!configured || !authenticated || loading) return;
-    if (role === expectedRole) {
+    if (privilegedRoles.includes(role)) {
       router.replace(landingPathForRole[role]);
     }
-  }, [authenticated, configured, expectedRole, loading, role, router]);
+  }, [authenticated, configured, loading, role, router]);
 
-  if (configured && authenticated && !loading && role !== expectedRole) {
+  if (configured && authenticated && !loading && !privilegedRoles.includes(role)) {
     return (
-      <main className="grid min-h-screen place-items-center bg-[#edf1f4] p-6">
-        <section className="w-full max-w-md border border-slate-300 bg-white p-8 shadow-lg">
-          <BrandLogo />
-          <p className="mt-8 text-xs font-semibold uppercase tracking-[0.16em] text-brand">
+      <main className="grid min-h-screen place-items-center bg-canvas p-4 sm:p-6">
+        <section className="w-full max-w-md rounded-lg border border-line bg-white p-5 sm:p-7">
+          <BrandLogo compact />
+          <p className="mt-5 text-xs font-semibold uppercase tracking-[0.16em] text-brand">
             Administration access
           </p>
           <h1 className="mt-2 text-2xl font-bold text-ink">
@@ -109,21 +93,13 @@ export function LoginPortal() {
   if (configured && authenticated && !loading) return null;
 
   return (
-    <main className="grid min-h-screen place-items-center bg-[#edf1f4] p-4 sm:p-6">
-      <section className="w-full max-w-md border border-slate-300 bg-white px-6 py-9 shadow-lg sm:rounded-lg sm:px-10">
-        <div className="mb-9 flex items-center justify-between gap-4">
-          <BrandLogo />
-          <span className="text-xs font-semibold text-gray-500">
-            Transport operations
-          </span>
-        </div>
-
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand">
-          Operations access
-        </p>
-        <h2 className="mt-2 text-3xl font-bold text-ink">
+    <main className="grid min-h-screen place-items-center bg-canvas p-4 sm:p-6">
+      <section className="w-full max-w-md rounded-lg border border-line bg-white p-5 sm:p-7">
+        <BrandLogo compact />
+        <p className="mt-5 text-xs font-semibold text-brand-700">Transport operations</p>
+        <h1 className="mt-1 text-2xl font-bold tracking-tight text-ink">
           {configured ? "Sign in to administration" : "Preview the workspace"}
-        </h2>
+        </h1>
         <p className="mt-2 text-sm leading-6 text-gray-500">
           {configured
             ? "Use your authorized administration account to continue."
@@ -131,8 +107,8 @@ export function LoginPortal() {
         </p>
 
         {configured ? (
-          <div className="mt-8">
-            <form className="space-y-5" onSubmit={submit}>
+          <div className="mt-5">
+            <form className="space-y-4" onSubmit={submit}>
             <Field label="Company email">
               <div className="relative">
                 <Mail
@@ -186,7 +162,7 @@ export function LoginPortal() {
             <Button
               size="lg"
               className="w-full"
-              disabled={submitting || microsoftSubmitting || loading}
+              disabled={submitting || loading}
             >
               {submitting ? (
                 <>
@@ -197,38 +173,33 @@ export function LoginPortal() {
                 "Sign in"
               )}
             </Button>
+            <Link
+              href="/admin/recover"
+              className="block text-center text-sm font-semibold text-brand hover:text-brand-dark"
+            >
+              Forgot your password?
+            </Link>
             </form>
           </div>
         ) : (
           <Button
             size="lg"
             type="button"
-            className="mt-8 w-full"
+            className="mt-5 w-full"
             onClick={() => enterDemo(expectedRole)}
           >
             Continue as administrator
           </Button>
         )}
 
-        <div className="mt-8 space-y-4 border-t border-line pt-5 text-sm">
+        <div className="mt-5 space-y-4 border-t border-line pt-5 text-sm">
           <Link
             className="block font-medium text-gray-500 hover:text-brand"
             href="/request"
           >
             Return to employee request form
           </Link>
-          <ul className="space-y-2 text-xs leading-5 text-slate-500">
-            {loginNotes.map((item) => (
-              <li key={item} className="flex gap-2">
-                <Check size={14} className="mt-0.5 shrink-0 text-brand" />
-                <span>{item}</span>
-              </li>
-            ))}
-          </ul>
         </div>
-        <p className="mt-10 text-xs text-gray-400">
-          TOKIN Industrial - Internal transport service
-        </p>
       </section>
     </main>
   );

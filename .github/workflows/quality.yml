@@ -5,6 +5,11 @@ on:
   push:
     branches:
       - main
+      - master
+      - "integration/**"
+      - "feature/**"
+      - "feat/**"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -21,6 +26,8 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -34,8 +41,37 @@ jobs:
       - name: Verify dependency tree
         run: npm ls --omit=dev
 
-      - name: Run unit tests
-        run: npm test
-
-      - name: Type-check and build
+      - name: Type-check, unit test and build
+        env:
+          # Prerendered shared pages initialize the Supabase client during the build.
+          # These public placeholders are used only by this CI step.
+          NEXT_PUBLIC_SUPABASE_URL: https://ci-build-placeholder.supabase.co
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ci-build-placeholder
         run: npm run verify
+
+      - name: Install Chromium for browser tests
+        run: npx playwright install --with-deps --no-shell chromium
+
+      - name: Run browser smoke tests
+        run: npm run test:e2e
+
+  backend:
+    name: .NET unit and API tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore backend dependencies
+        run: dotnet restore src/backend/Tokin.CarService.slnx
+
+      - name: Run backend tests
+        run: dotnet test src/backend/Tokin.CarService.slnx --no-restore --configuration Release

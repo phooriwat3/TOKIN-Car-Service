@@ -39,9 +39,9 @@ export function DriverDispatchSlipModal({
 
   const assignedUnit = booking.assignment?.manualTransportUnits?.[0];
   const plate = assignedUnit?.licensePlate || vehicle?.licensePlate || "N/A";
-  const vehicleBrand = assignedUnit?.brand || (vehicle ? `${vehicle.brand} ${vehicle.model}` : "Company Fleet");
-  const driverName = assignedUnit?.driverName || driver?.fullName || "Company Assigned Driver";
-  const driverPhone = assignedUnit?.driverPhone || driver?.phone || "—";
+  const vehicleBrand = assignedUnit ? [assignedUnit.brand, assignedUnit.vehicleType].filter(Boolean).join(" ") : vehicle ? `${vehicle.brand} ${vehicle.model}` : "";
+  const driverName = (assignedUnit ? assignedUnit.driverName : driver?.fullName) || "Driver pending";
+  const driverPhone = (assignedUnit ? assignedUnit.driverPhone : driver?.phone) || "—";
 
   const handlePrint = () => {
     window.print();
@@ -49,7 +49,7 @@ export function DriverDispatchSlipModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-900/60 p-4 backdrop-blur-xs">
-      <div className="relative w-full max-w-4xl rounded-2xl bg-white shadow-2xl">
+      <div className="relative w-full max-w-4xl rounded-xl border border-line bg-white shadow-modal">
         {/* Modal Top Bar (Hidden on print) */}
         <div className="flex items-center justify-between border-b border-line px-6 py-4 print:hidden">
           <div className="flex items-center gap-2.5">

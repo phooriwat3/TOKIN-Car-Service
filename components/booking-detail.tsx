@@ -11,6 +11,8 @@ import {
   Car,
   Printer,
   FileText,
+  Phone,
+  ShieldCheck,
 } from "lucide-react";
 import { useApp } from "./app-provider";
 import { Badge, Button, Card, Empty } from "./ui";
@@ -18,6 +20,7 @@ import { statusLabel, totalCost } from "@/lib/business";
 import { formatThaiDateTime } from "@/lib/date-format";
 import { BookingActivityLog } from "./booking-activity-log";
 import { DriverDispatchSlipModal } from "./driver-dispatch-slip-modal";
+import { maskEmployeeId, maskPhoneNumber } from "@/lib/privacy";
 import type { Booking } from "@/lib/types";
 
 export function BookingDetail({
@@ -34,8 +37,8 @@ export function BookingDetail({
   if (!b)
     return (
       <Empty
-        title="Booking not found"
-        body="This record does not exist in the dataset."
+        title="Request unavailable"
+        body="Return to the booking list to find the request."
       />
     );
 
@@ -53,6 +56,10 @@ export function BookingDetail({
   const nextActions: Partial<
     Record<Booking["status"], { title: string; description: string }>
   > = {
+    pending_requester_confirmation: {
+      title: "Awaiting requester confirmation",
+      description: "The requester must open the secure Microsoft Teams message and confirm before processing begins.",
+    },
     pending_approval: {
       title: "Awaiting manager review",
       description: `The request is waiting for ${b.approverName || "the department approver"} to approve or return it for changes.`,
@@ -67,13 +74,15 @@ export function BookingDetail({
     },
     approved: {
       title: "Awaiting fleet assignment",
-      description: "GA can now assign the vehicle and driver.",
+      description: "GA can assign the vehicle and add the driver when known.",
     },
     assigned: {
-      title: b.assignment?.accepted ? "Trip is scheduled" : "Awaiting driver acknowledgement",
-      description: b.assignment?.accepted
-        ? "The driver has acknowledged the assignment. The trip can start at the scheduled pickup time."
-        : "The assigned driver needs to acknowledge this trip.",
+      title: "Vehicle assigned",
+      description: admin
+        ? b.assignment?.manualTransportUnits?.some(unit => !unit.driverName)
+          ? "Add the pending trip driver before sending their LINE handoff."
+          : "Review the saved dispatch details and send the prepared message to the driver through LINE."
+        : "GA has assigned the transport resources. Check the pickup details before travelling.",
     },
     in_progress: {
       title: "Trip in progress",
@@ -83,19 +92,35 @@ export function BookingDetail({
   const nextAction = nextActions[b.status];
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="font-mono text-xs font-bold uppercase tracking-wider text-brand">
-            {b.bookingNo}
-          </p>
-          <h1 className="text-2xl font-bold text-ink">{b.destination}</h1>
+    <div className="min-w-0 space-y-4">
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <Link href={admin ? "/admin/bookings" : "/bookings"} className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-700 hover:underline">
+            Back to bookings
+          </Link>
+          <p className="text-xs font-semibold text-slate-600">{b.bookingNo}</p>
+          <h1 className="mt-1 break-words text-2xl font-bold tracking-tight text-ink">{b.destination}</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <span
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${
+              admin
+                ? "bg-surface-2 text-ink border border-line"
+                : "bg-surface-2 text-ink border border-line"
+            }`}
+            title={
+              admin
+                ? "GA Administrator: Full access to operational contact details"
+                : "Thailand PDPA Protected: Contact numbers and employee IDs are masked"
+            }
+          >
+            <ShieldCheck size={13} />
+            <span>{admin ? "Admin Dispatch View" : "PDPA Masked"}</span>
+          </span>
           {admin && (
             <Button
               variant="secondary"
-              size="sm"
+              size="lg"
               onClick={() => setShowSlipModal(true)}
               className="gap-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
               title="View and print official driver dispatch slip"
@@ -106,7 +131,7 @@ export function BookingDetail({
           )}
           <Badge status={b.status}>{statusLabel(b.status)}</Badge>
         </div>
-      </div>
+      </header>
 
       <div className="grid gap-5">
 
@@ -123,7 +148,7 @@ export function BookingDetail({
           </div>
         )}
 
-        <Card className="p-5">
+        <Card className="min-w-0 p-4 sm:p-5">
           <h2 className="mb-4 font-bold text-ink">Trip request</h2>
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             <Info
@@ -160,6 +185,16 @@ export function BookingDetail({
               {b.requesterEmail && (
                 <p className="text-xs text-gray-400">{b.requesterEmail}</p>
               )}
+              {b.requesterPhone && (
+                <p className="mt-0.5 flex items-center gap-1 text-xs text-slate-500">
+                  <Phone size={11} className="text-slate-400" />
+                  <span>
+                    {admin
+                      ? b.requesterPhone
+                      : maskPhoneNumber(b.requesterPhone, "requester")}
+                  </span>
+                </p>
+              )}
             </div>
             <div>
               <p className="text-xs text-gray-500">Department</p>
@@ -178,18 +213,13 @@ export function BookingDetail({
               </p>
             </div>
           </div>
-          {b.urgent && (
-            <div className="mt-4 border-l-2 border-amber-400 bg-amber-50 p-3 pl-4 text-sm text-amber-900">
-              <strong>Urgent:</strong> {b.urgentReason}
-            </div>
-          )}
           {b.requestOrigin === "hr_direct" && (
             <div className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
-              <strong>HR-created OT transport:</strong> This ride was created by {b.createdByName || "HR / GA"} on behalf of the employee. {b.otVerificationMode === "manager_exception" ? "HR recorded it as a manager exception, so no Tiger OpenSpace entry is expected." : "The vehicle can be arranged now and the Tiger OpenSpace record can be verified later."}
+              Created by {b.createdByName || "HR / GA"} on behalf of the employee.
             </div>
           )}
           {isOt && (
-            <div className="mt-4 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">
+            <div className="mt-4 rounded-lg border border-line bg-surface-2 p-3 text-sm text-ink">
               <strong>Tiger Space transport request:</strong>{" "}
               {b.otVerificationMode === "manager_exception"
                 ? "Manager exception recorded by HR; Tiger OpenSpace verification is not required."
@@ -238,7 +268,9 @@ export function BookingDetail({
                       <td className="px-3 py-3 font-medium text-ink">
                         {emp.employeeName}
                         <span className="block text-xs text-gray-400">
-                          {emp.employeeId}
+                          {admin
+                            ? emp.employeeId
+                            : maskEmployeeId(emp.employeeId, "requester")}
                         </span>
                       </td>
                       <td className="px-3 py-3 text-xs text-gray-600">
@@ -275,7 +307,10 @@ export function BookingDetail({
                               {empVehicle.licensePlate} ({empVehicle.model})
                             </p>
                             <p className="text-gray-500">
-                              {empDriver.fullName} ({empDriver.phone})
+                              {empDriver.fullName} (
+                              {admin
+                                ? empDriver.phone
+                                : maskPhoneNumber(empDriver.phone)})
                             </p>
                           </div>
                         ) : (
@@ -352,7 +387,7 @@ export function BookingDetail({
                     {unit.licensePlate} · {unit.brand} {unit.vehicleType}
                   </p>
                   <p className="mt-1 text-sm text-gray-700">
-                    {unit.driverName}
+                    {unit.driverName || "Driver pending"}
                     {unit.driverPhone ? ` (${unit.driverPhone})` : ""}
                   </p>
                   <div className="mt-3 border-t border-line pt-3 text-xs text-gray-600">

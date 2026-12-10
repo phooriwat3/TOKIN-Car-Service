@@ -1,12 +1,20 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { assertDemoTripAvailable, prepareDemoTrip, snapshotLegacyTrips } from "@/lib/demo-trip-assignment";
+import { canConfirmTransport } from "@/lib/operations-queue";
+import { applyDemoPlan, demoPlanningDay } from "@/lib/demo-planning";
+import { compatibleDestination, routeKey, type VerifiedRoute } from "@/lib/planning-recommendations";
+import type { PlanningDay, PlanningRun } from "@/lib/transport-planning";
+import { demoOrderCommand } from "@/lib/demo-transport-orders";
+import type { TransportOrder, OrderCommand } from "@/lib/transport-orders";
 import { seedData, demoUsers } from "@/lib/mock-data";
 import type {
   AppData,
   Booking,
   Driver,
   Role,
+  ServiceProvider,
   User,
   Vehicle,
 } from "@/lib/types";
@@ -30,17 +38,24 @@ type Ctx = {
   configured: boolean;
   authenticated: boolean;
   loading: boolean;
+  dataReady: boolean;
   error: string | null;
   setRole: (role: Role) => void;
   signIn: (email: string, password: string) => Promise<void>;
-  signInWithMicrosoft: (nextPath: string) => Promise<void>;
   signOut: () => Promise<void>;
   deleteAllBookings: () => Promise<number>;
   deleteAllFleetResources: () => Promise<{ vehicles: number; drivers: number }>;
   updateBooking: (id: string, patch: Partial<Booking>) => Promise<void>;
+  setTripDriver: (bookingId: string, unitId: string, driverName: string, driverPhone: string) => Promise<void>;
   addBooking: (booking: Booking) => Promise<Booking>;
+  refresh: () => Promise<void>;
   resubmitBooking: (booking: Booking) => Promise<void>;
+  saveDemoPlan: (date: string, version: number, runs: PlanningRun[]) => PlanningDay;
   saveVehicle: (vehicle: Vehicle) => Promise<void>;
+  importDemoVehicles: (vehicles: Vehicle[]) => void;
+  saveDemoServiceProvider: (provider: ServiceProvider) => void;
+  verifyDemoRoute: (route: VerifiedRoute & {active: boolean}) => void;
+  executeDemoOrder: (cmd: OrderCommand) => TransportOrder;
   saveDriver: (driver: Driver) => Promise<void>;
   reset: () => void;
 };
@@ -68,7 +83,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!supabase) {
       try {
         const saved = localStorage.getItem(DATA_KEY);
-        if (saved) setData(JSON.parse(saved));
+        setData(snapshotLegacyTrips(saved ? JSON.parse(saved) : seedData));
         const savedRole = localStorage.getItem(ROLE_KEY) as Role | null;
         if (savedRole && savedRole !== "approver") {
           setRoleState(savedRole);
@@ -162,24 +177,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const signInWithMicrosoft = async (nextPath: string) => {
-    if (!supabase) return;
-    setError(null);
-    const redirectUrl = new URL("/auth/callback", window.location.origin);
-    redirectUrl.searchParams.set("next", nextPath);
-    const { error: signInError } = await supabase.auth.signInWithOAuth({
-      provider: "azure",
-      options: {
-        scopes: "openid profile email offline_access User.Read",
-        redirectTo: redirectUrl.toString(),
-      },
-    });
-    if (signInError) {
-      setError(signInError.message);
-      throw signInError;
-    }
-  };
-
   const signOut = async () => {
     if (supabase) {
       await supabase.auth.signOut();
@@ -218,6 +215,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const updateBooking = async (id: string, patch: Partial<Booking>) => {
     if (!supabase) {
+      if (patch.assignment?.manualTransportUnits?.length && patch.status === "assigned") {
+        const target = data.bookings.find(booking => booking.id === id);
+        if (role !== "admin" || !target || !canConfirmTransport(target))
+          throw new Error("This booking is not ready for GA assignment.");
+        patch = { ...patch, assignment: { ...patch.assignment,
+          manualTransportUnits: prepareDemoTrip(data, target, patch.assignment.manualTransportUnits),
+        } };
+      }
       setData((current) => ({
         ...current,
         bookings: current.bookings.map((booking) =>
@@ -236,6 +241,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       );
       throw cause;
     }
+  };
+
+  const setTripDriver = async (bookingId: string, unitId: string, driverName: string, driverPhone: string) => {
+    if (role !== "admin") throw new Error("GA access required.");
+    if (driverPhone && !driverName) throw new Error("Enter a driver name with the phone number.");
+    if (supabase) {
+      const { error } = await supabase.rpc("ga_set_trip_driver", {
+        p_command: { bookingId, unitId, driverName, driverPhone },
+      });
+      if (error) throw new Error(error.message);
+      await refresh();
+      return;
+    }
+    const target = data.bookings.find(booking => booking.id === bookingId);
+    if (target?.status !== "assigned" || !canConfirmTransport(target) || !target.assignment?.manualTransportUnits?.some(unit => unit.unitId === unitId))
+      throw new Error("This trip is no longer available for driver changes.");
+    const existing = target.assignment.manualTransportUnits.find(unit => unit.unitId === unitId)!;
+    if (existing.driverName === driverName && existing.driverPhone === driverPhone) return;
+    const units = target.assignment.manualTransportUnits.map(unit =>
+      unit.unitId === unitId ? { ...unit, driverName, driverPhone } : unit);
+    assertDemoTripAvailable(data, target, units);
+    setData(current => ({
+      ...current,
+      bookings: current.bookings.map(booking => booking.id !== bookingId || !booking.assignment ? booking : ({
+        ...booking,
+        assignment: { ...booking.assignment, driverId: undefined, accepted: false, manualTransportUnits: units },
+      })),
+    }));
   };
 
   const addBooking = async (booking: Booking) => {
@@ -273,14 +306,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const saveVehicle = async (vehicle: Vehicle) => {
     if (!supabase) {
-      setData((current) => ({
-        ...current,
-        vehicles: current.vehicles.some((item) => item.id === vehicle.id)
-          ? current.vehicles.map((item) =>
-              item.id === vehicle.id ? vehicle : item,
-            )
-          : [...current.vehicles, vehicle],
-      }));
+      setData(current => {
+        const previous = current.vehicles.find(item => item.id === vehicle.id);
+        if (!previous) return { ...current, vehicles: [...current.vehicles, vehicle] };
+        const { bookings } = snapshotLegacyTrips(current);
+        return { ...current, bookings, vehicles: current.vehicles.map(item => item.id === vehicle.id ? vehicle : item) };
+      });
       return;
     }
     await persistVehicle(supabase, vehicle);
@@ -305,7 +336,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const reset = () => {
     if (supabase) return;
-    setData(seedData);
+    setData(snapshotLegacyTrips(seedData));
     localStorage.removeItem(DATA_KEY);
   };
 
@@ -316,22 +347,55 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       user,
       configured: isSupabaseConfigured,
       authenticated,
+      dataReady: supabase ? !loading : demoReady,
       loading,
       error,
       setRole,
       signIn,
-      signInWithMicrosoft,
       signOut,
       deleteAllBookings,
       deleteAllFleetResources,
       updateBooking,
+      setTripDriver,
       addBooking,
+      refresh,
       resubmitBooking,
       saveVehicle,
+      verifyDemoRoute: ({pickup,destinationA,destinationB,active}) => {
+        if (supabase || role !== "admin") throw new Error("Demo administrator required.");
+        if (![pickup,destinationA,destinationB].every(s => routeKey(s)) || routeKey(destinationA) === routeKey(destinationB))
+          throw new Error("Enter a pickup and two distinct destinations.");
+        setData(current => {
+          const routes = (current.verifiedRoutes ?? []).filter(r => !compatibleDestination(pickup,destinationA,destinationB,[r]));
+          return {...current, verifiedRoutes: active ? [...routes, {pickup,destinationA,destinationB}] : routes};
+        });
+      },
+      executeDemoOrder: (cmd) => {
+        if (supabase || role !== "admin") throw new Error("Demo administrator required.");
+        const {result, records} = demoOrderCommand(data,cmd,user,demoUsers);
+        if (cmd.action !== "preview") setData(current => ({...current,transportOrders:records}));
+        return result;
+      },
+      saveDemoPlan: (date, version, runs) => {
+        if (supabase || role !== "admin") throw new Error("Demo administrator required.");
+        const next = applyDemoPlan(data, date, version, runs);
+        setData(next);
+        return demoPlanningDay(next, date);
+      },
+      importDemoVehicles: (vehicles) => {
+        if (supabase || role !== "admin") throw new Error("Demo administrator required.");
+        setData(current => ({ ...current, vehicles: [...current.vehicles, ...vehicles] }));
+      },
+      saveDemoServiceProvider: (provider) => {
+        if (supabase || role !== "admin") throw new Error("Demo administrator required.");
+        setData(current => ({ ...current, serviceProviders: [
+          ...(current.serviceProviders ?? []).filter(item => item.id !== provider.id), provider,
+        ] }));
+      },
       saveDriver,
       reset,
     }),
-    [data, role, user, authenticated, loading, error],
+    [data, role, user, authenticated, loading, error, demoReady, supabase],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

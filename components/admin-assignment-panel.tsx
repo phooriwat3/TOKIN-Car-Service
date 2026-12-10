@@ -1,12 +1,18 @@
 "use client";
+import { BookingScheduleLink } from "./booking-schedule-link";
 
-import { use, useMemo, useState } from "react";
+import { use, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Car, CheckCircle2, Clock3, Plus, SearchX, Trash2, Users, XCircle } from "lucide-react";
+import { FleetVehiclePicker } from "./fleet-vehicle-picker";
+import { vehicleTypes, type FleetVehicle } from "@/lib/use-fleet";
 import { BookingDetail } from "./booking-detail";
 import { useApp } from "./app-provider";
+import { LineDispatchActions } from "./line-dispatch-actions";
 import { Button, Card, Field, Input, Select, Textarea } from "./ui";
+import { canConfirmTransport } from "@/lib/operations-queue";
+import { createLineDispatchMessage } from "@/lib/line-dispatch";
 import { createClient } from "@/lib/supabase/client";
-import type { ManualTransportUnit, OtVerificationStatus } from "@/lib/types";
+import type { Booking, ManualTransportUnit, OtVerificationStatus } from "@/lib/types";
 
 const newUnitId = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -23,8 +29,14 @@ const emptyUnit = (): ManualTransportUnit => ({
   employeeIds: [],
 });
 
-const normalizeVehicleId = (value: string) =>
-  value.trim().replace(/[\s-]+/g, "").toLocaleLowerCase();
+function editUnits(booking: Booking): ManualTransportUnit[] {
+  return booking.assignment?.manualTransportUnits?.length
+    ? booking.assignment.manualTransportUnits.map(unit => ({
+      ...unit, unitId: unit.unitId || newUnitId(), employeeIds: unit.employeeIds ?? [],
+      brand: unit.brand ?? "", driverName: unit.driverName ?? "", driverPhone: unit.driverPhone ?? "",
+    }))
+    : [emptyUnit()];
+}
 
 export function AdminAssignmentPanel({
   params,
@@ -32,12 +44,18 @@ export function AdminAssignmentPanel({
   params: Promise<{ id: string }>;
 }) {
   const { id } = use(params);
-  const { data, updateBooking, configured } = useApp();
-  const booking = data.bookings.find((item) => item.id === id);
-  const isOt = booking?.requestType === "overtime";
-  const transportMemories = data.transportMemories ?? [];
+  const { data, dataReady } = useApp();
+  if (!dataReady) return <p role="status" className="p-4 text-sm">Loading assignment...</p>;
+  const booking = data.bookings.find(item => item.id === id);
+  if (!booking) return <BookingDetail id={id} admin />;
+  return <AssignmentPlanner key={id} booking={booking} />;
+}
+
+function AssignmentPlanner({ booking }: { booking: Booking }) {
+  const id = booking.id;
+  const { data, updateBooking, setTripDriver, configured } = useApp();
+  const isOt = booking.requestType === "overtime";
   const passengers = useMemo(() => {
-    if (!booking) return [];
     if (isOt) {
       return (booking.overtimeEmployees ?? [])
         .filter((employee) => employee.transportRequired)
@@ -60,15 +78,14 @@ export function AdminAssignmentPanel({
     }));
   }, [booking, isOt]);
 
-  const [units, setUnits] = useState<ManualTransportUnit[]>(() =>
-    booking?.assignment?.manualTransportUnits?.length
-      ? booking.assignment.manualTransportUnits.map((unit) => ({
-          ...unit,
-          unitId: unit.unitId || newUnitId(),
-          employeeIds: unit.employeeIds ?? [],
-        }))
-      : [emptyUnit()],
-  );
+  const [units, setUnits] = useState(() => editUnits(booking));
+  const assignedAt = booking.assignment?.assignedAt;
+  const lastAssignment = useRef(assignedAt);
+  useEffect(() => {
+    if (lastAssignment.current === assignedAt) return;
+    lastAssignment.current = assignedAt;
+    setUnits(editUnits(booking));
+  }, [assignedAt, booking]);
   const [notes, setNotes] = useState(booking?.assignment?.notes ?? "");
   const [verificationNote, setVerificationNote] = useState(
     booking?.otVerificationNote ?? "",
@@ -76,9 +93,7 @@ export function AdminAssignmentPanel({
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
 
-  if (!booking) return <BookingDetail id={id} admin />;
-
-  const canConfirm = ["approved", "assigned"].includes(booking.status);
+  const canConfirm = canConfirmTransport(booking);
   const canViewPlanner = [
     "pending_approval",
     "pending_ot_verification",
@@ -92,64 +107,68 @@ export function AdminAssignmentPanel({
     assignedRefs.length === passengers.length &&
     new Set(assignedRefs).size === assignedRefs.length &&
     passengers.every((passenger) => assignedRefs.includes(passenger.id));
+  const fleetIds = units.flatMap(unit => unit.vehicleId ? [unit.vehicleId] : []);
+  const duplicateVehicle = new Set(fleetIds).size !== fleetIds.length;
+  const overCapacity = units.some(unit => {
+    const vehicle = data.vehicles.find(vehicle => vehicle.id === unit.vehicleId);
+    return vehicle && unit.employeeIds.length > vehicle.capacity;
+  });
   const unitsComplete =
-    units.length > 0 &&
+    !duplicateVehicle && !overCapacity && units.length > 0 &&
     units.every(
       (unit) =>
         unit.licensePlate.trim() &&
-        unit.vehicleType.trim() &&
-        unit.driverName.trim() &&
+        unit.vehicleType.trim() && (!unit.driverPhone.trim() || unit.driverName.trim()) &&
         unit.employeeIds.length > 0,
     );
+
+  const savedVehicle = (unit: ManualTransportUnit) =>
+    booking.assignment?.manualTransportUnits?.find(saved =>
+      saved.unitId === unit.unitId && saved.vehicleId === unit.vehicleId &&
+      saved.licensePlate.trim() === unit.licensePlate.trim() &&
+      saved.vehicleType.toLowerCase() === unit.vehicleType.toLowerCase() &&
+      (unit.vehicleId || (saved.brand ?? "").trim() === unit.brand.trim()) &&
+      (saved.employeeIds ?? []).length === unit.employeeIds.length &&
+      (saved.employeeIds ?? []).every(id => unit.employeeIds.includes(id)));
+
+  const canDispatch = (unit: ManualTransportUnit) => {
+    const saved = savedVehicle(unit);
+    return canConfirm && booking.status === "assigned" && !!saved?.driverName?.trim() &&
+      saved.driverName.trim() === unit.driverName.trim() &&
+      (saved.driverPhone ?? "").trim() === unit.driverPhone.trim() && notes === (booking.assignment?.notes ?? "");
+  };
 
   const updateUnit = (
     index: number,
     field: "licensePlate" | "brand" | "vehicleType" | "driverName" | "driverPhone",
     value: string,
   ) => {
-    const remembered = field === "licensePlate" && normalizeVehicleId(value)
-      ? transportMemories.find(
-          (memory) => normalizeVehicleId(memory.licensePlate) === normalizeVehicleId(value),
-        )
-      : undefined;
-    setUnits((current) =>
-      current.map((unit, unitIndex) =>
-        unitIndex !== index
-          ? unit
-          : remembered
-            ? {
-                ...unit,
-                licensePlate: remembered.licensePlate,
-                brand: remembered.brand,
-                vehicleType: remembered.vehicleType,
-                driverName: remembered.driverName,
-                driverPhone: remembered.driverPhone,
-              }
-            : { ...unit, [field]: value },
-      ),
-    );
+    setUnits(current => current.map((unit, i) => i === index ? { ...unit, [field]: value } : unit));
   };
 
-  const applyRememberedUnit = (index: number, memoryId: string) => {
-    const memory = transportMemories.find((item) => item.id === memoryId);
-    if (!memory) return;
-    setUnits((current) =>
-      current.map((unit, unitIndex) =>
-        unitIndex === index
-          ? {
-              ...unit,
-              licensePlate: memory.licensePlate,
-              brand: memory.brand,
-              vehicleType: memory.vehicleType,
-              driverName: memory.driverName,
-              driverPhone: memory.driverPhone,
-            }
-          : unit,
-      ),
-    );
+  const selectVehicle = (index: number, vehicle: FleetVehicle | null) => {
+    setUnits(current => current.map((unit, i) => i === index ? {
+      ...unit, vehicleId: vehicle?.id, licensePlate: vehicle?.licensePlate ?? "",
+      vehicleType: vehicle ? vehicleTypes[vehicle.vehicleType] : "",
+      brand: data.vehicles.find(v => v.id === vehicle?.id)?.brand ?? "",
+      contractorName: data.serviceProviders?.find(provider => provider.id === vehicle?.providerId)?.companyName,
+    } : unit));
   };
 
-  const assignPassenger = (passengerId: string, unitId: string) =>
+  const saveDriver = async (unit: ManualTransportUnit) => {
+    setSaving(true);
+    setMessage("");
+    try {
+      await setTripDriver(id, unit.unitId, unit.driverName.trim(), unit.driverPhone.trim());
+      setMessage("Trip driver saved.");
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : "Unable to save trip driver.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const assignPassenger = (passengerId: string, unitId: string) => {
     setUnits((current) =>
       current.map((unit) => {
         const remaining = unit.employeeIds.filter((id) => id !== passengerId);
@@ -158,6 +177,7 @@ export function AdminAssignmentPanel({
           : { ...unit, employeeIds: remaining };
       }),
     );
+  };
 
   const updateOtVerification = async (
     result: Exclude<OtVerificationStatus, "not_required">,
@@ -210,7 +230,7 @@ export function AdminAssignmentPanel({
     }
     if (!unitsComplete || !assignmentsComplete) {
       setMessage(
-        "Complete every daily vehicle and driver, then assign each passenger exactly once.",
+        "Complete every daily vehicle, then assign each passenger exactly once.",
       );
       return;
     }
@@ -267,11 +287,11 @@ export function AdminAssignmentPanel({
     <div className="space-y-5">
       <BookingDetail id={id} admin />
       {isOt && booking.otVerificationMode !== "manager_exception" && !["assigned", "scheduled", "in_progress", "completed", "cancelled"].includes(booking.status) && (
-        <Card className="border-l-4 border-l-sky-500 p-6 shadow-card">
+        <Card className="p-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
-                <Clock3 className="text-sky-700" size={20} />
+                <Clock3 className="text-ink" size={20} />
                 <h2 className="text-lg font-bold text-ink">
                   Tiger Space OT verification
                 </h2>
@@ -282,7 +302,7 @@ export function AdminAssignmentPanel({
                 approval may arrive after the transport request cutoff.
               </p>
             </div>
-            <span className="rounded-full bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-700">
+            <span className="rounded-full bg-surface-2 px-3 py-1 text-xs font-semibold text-ink">
               {booking.otVerificationStatus === "verified"
                 ? "Verified"
                 : booking.otVerificationStatus === "not_found"
@@ -321,7 +341,7 @@ export function AdminAssignmentPanel({
         </Card>
       )}
       {canViewPlanner && (
-        <Card className="border-l-4 border-l-brand p-6 shadow-card">
+        <Card className="p-4 sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
@@ -331,8 +351,9 @@ export function AdminAssignmentPanel({
                 </h2>
               </div>
               <p className="mt-1 text-sm text-gray-500">
-                GA enters the actual vehicle and driver sourced for this service day. No fleet master is required.
+                Choose a vehicle for this service day. Add the trip driver when known.
               </p>
+              <BookingScheduleLink date={booking.usingDate} />
             </div>
             <span
               className={`rounded-full px-3 py-1 text-xs font-semibold ${
@@ -359,76 +380,33 @@ export function AdminAssignmentPanel({
                     size="sm"
                     variant="outline"
                     disabled={units.length === 1 || saving}
-                    onClick={() =>
+                    onClick={() => {
                       setUnits((current) =>
                         current.filter((_, unitIndex) => unitIndex !== index),
-                      )
-                    }
+                      );
+                    }}
                   >
                     <Trash2 size={15} /> Remove
                   </Button>
                 </div>
-                {transportMemories.length > 0 && (
-                  <div className="mb-4 rounded-lg border border-brand/20 bg-brand-50/40 p-3">
-                    <label className="mb-1.5 block text-xs font-semibold text-brand-900">
-                      Use remembered vehicle and driver
-                    </label>
-                    <Select
-                      aria-label={`Use remembered vehicle and driver for vehicle ${index + 1}`}
-                      value=""
-                      onChange={(event) => applyRememberedUnit(index, event.target.value)}
-                    >
-                      <option value="">Select a previous transport unit</option>
-                      {transportMemories.map((memory) => (
-                        <option key={memory.id} value={memory.id}>
-                          {memory.licensePlate} · {memory.driverName} · {memory.vehicleType}
-                        </option>
-                      ))}
-                    </Select>
-                    <p className="mt-1.5 text-xs text-brand-800/80">
-                      Saved automatically after you confirm a vehicle and driver assignment.
-                    </p>
-                  </div>
-                )}
-                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                <FleetVehiclePicker sqlServer={false} value={unit.vehicleId} onSelect={vehicle => selectVehicle(index, vehicle)} />
+                <div className="mt-4 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
                   <Field label="License plate / vehicle ID *">
-                    <div className="space-y-1.5">
-                      <Input
-                        value={unit.licensePlate}
-                        onChange={(event) => updateUnit(index, "licensePlate", event.target.value)}
-                        placeholder="License plate or temporary vehicle ID"
-                      />
-                      {unit.licensePlate.trim().length >= 2 && transportMemories
-                        .filter((memory) => normalizeVehicleId(memory.licensePlate).includes(normalizeVehicleId(unit.licensePlate)))
-                        .slice(0, 5)
-                        .map((memory) => (
-                          <button
-                            key={memory.id}
-                            type="button"
-                            onClick={() => applyRememberedUnit(index, memory.id)}
-                            className="block w-full rounded border border-brand/20 bg-white px-2.5 py-1.5 text-left text-xs text-slate-700 transition hover:border-brand/50 hover:bg-brand-50"
-                          >
-                            <strong className="text-brand">{memory.licensePlate}</strong>
-                            <span className="text-slate-500"> · {memory.vehicleType} · {memory.driverName}</span>
-                          </button>
-                        ))}
-                      {transportMemories.some(
-                        (memory) => normalizeVehicleId(memory.licensePlate) === normalizeVehicleId(unit.licensePlate),
-                      ) && (
-                        <p className="text-xs font-medium text-success">Vehicle and driver details filled from saved record.</p>
-                      )}
-                    </div>
+                    <Input readOnly={Boolean(unit.vehicleId)} value={unit.licensePlate}
+                      onChange={event => updateUnit(index, "licensePlate", event.target.value)}
+                      placeholder="License plate or temporary vehicle ID" />
                   </Field>
                   <Field label="Provider / vehicle description">
                     <Input
-                      value={unit.brand}
+                      readOnly={Boolean(unit.vehicleId)} value={unit.brand}
                       onChange={(event) => updateUnit(index, "brand", event.target.value)}
                       placeholder="Vendor, brand, or description"
                     />
                   </Field>
                   <Field label="Vehicle type *">
                     <Select
-                      value={unit.vehicleType}
+                      disabled={Boolean(unit.vehicleId)}
+                      value={unit.vehicleId ? (vehicleTypes[unit.vehicleType.toLowerCase() as FleetVehicle["vehicleType"]] ?? unit.vehicleType) : unit.vehicleType}
                       onChange={(event) => updateUnit(index, "vehicleType", event.target.value)}
                     >
                       <option value="">Select type</option>
@@ -439,29 +417,37 @@ export function AdminAssignmentPanel({
                       <option>Other</option>
                     </Select>
                   </Field>
-                  <Field label="Driver name *">
+                  <Field label="Driver name (optional)">
                     <Input
+                      maxLength={160}
                       value={unit.driverName}
                       onChange={(event) => updateUnit(index, "driverName", event.target.value)}
                       placeholder="Driver full name"
                     />
                   </Field>
-                  <Field label="Driver phone">
+                  <Field label="Driver phone (optional)">
                     <Input
                       inputMode="tel"
+                      maxLength={40}
                       value={unit.driverPhone}
                       onChange={(event) => updateUnit(index, "driverPhone", event.target.value)}
                       placeholder="Contact number"
                     />
                   </Field>
                 </div>
+                {canConfirm && booking.status === "assigned" && savedVehicle(unit) && (
+                  <Button type="button" variant="outline" className="mt-3" disabled={saving || Boolean(unit.driverPhone.trim() && !unit.driverName.trim())}
+                    onClick={() => void saveDriver(unit)}>Save trip driver</Button>
+                )}
               </div>
             ))}
             <Button
               type="button"
               variant="outline"
               disabled={saving}
-              onClick={() => setUnits((current) => [...current, emptyUnit()])}
+              onClick={() => {
+                setUnits((current) => [...current, emptyUnit()]);
+              }}
             >
               <Plus size={16} /> Add another daily vehicle
             </Button>
@@ -489,18 +475,19 @@ export function AdminAssignmentPanel({
                       <p className="font-semibold text-ink">{passenger.name}</p>
                       <p className="text-xs text-gray-500">{passenger.detail}</p>
                     </div>
+                    <Field label={`Vehicle for ${passenger.name}`}>
                     <Select
-                      aria-label={`Vehicle for ${passenger.name}`}
                       value={selected?.unitId ?? ""}
                       onChange={(event) => assignPassenger(passenger.id, event.target.value)}
                     >
                       <option value="">Select vehicle</option>
                       {units.map((unit, index) => (
                         <option key={unit.unitId} value={unit.unitId}>
-                          Vehicle {index + 1} · {unit.licensePlate || "not entered"} · {unit.driverName || "driver not entered"}
+                          Vehicle {index + 1} · {unit.licensePlate || "not entered"} · {unit.driverName || "Driver pending"}
                         </option>
                       ))}
                     </Select>
+                    </Field>
                   </div>
                 );
               })}
@@ -511,12 +498,34 @@ export function AdminAssignmentPanel({
             <Field label="GA notes / meeting instructions">
               <Textarea
                 value={notes}
-                onChange={(event) => setNotes(event.target.value)}
+                onChange={(event) => {
+                  setNotes(event.target.value);
+                }}
                 placeholder="Meeting time, pickup point, route, or instructions..."
               />
             </Field>
           </div>
 
+          <div className="mt-5 space-y-3">
+            {units.map((unit, index) => (
+              <LineDispatchActions
+                key={unit.unitId}
+                message={createLineDispatchMessage({
+                  bookings: [booking],
+                  unit,
+                  notes,
+                })}
+                bookingIds={[booking.id]}
+                transportUnitId={unit.unitId}
+                disabled={!canDispatch(unit)}
+                title={`Driver ${index + 1}: ${unit.driverName || "Driver pending"}`}
+              />
+            ))}
+          </div>
+
+          {duplicateVehicle && <p role="alert" className="mt-3 text-sm text-danger">Choose a different vehicle for each group of passengers.</p>}
+          {overCapacity && <p role="alert" className="mt-3 text-sm text-danger">The assigned passengers exceed the available seats.</p>}
+          {units.some(unit => unit.driverPhone.trim() && !unit.driverName.trim()) && <p role="alert" className="mt-3 text-sm text-danger">Enter a driver name with the phone number.</p>}
           {message && (
             <p className="mt-4 rounded-lg border border-line bg-canvas p-3 text-sm font-medium text-ink">
               {message}
@@ -528,7 +537,7 @@ export function AdminAssignmentPanel({
               disabled={saving || !canConfirm || !unitsComplete || !assignmentsComplete}
               onClick={confirm}
             >
-              {saving ? "Confirming..." : "Confirm assignment & send notification"}
+              {saving ? "Confirming..." : "Confirm assignment & notify requester"}
               {!saving && <ArrowRight size={16} />}
             </Button>
           </div>

@@ -3,5 +3,16 @@ node_modules
 .env*.local
 *.log
 *.tsbuildinfo
+/playwright-report/
+/test-results/
 supabase/.temp/
 Test_Report_*.xls
+
+# .NET build and developer-local configuration
+**/bin/
+**/obj/
+.vs/
+src/backend/**/appsettings.Local.json
+deploy/pilot/.env
+deploy/pilot/secrets/
+src/backend/pilot-migration.sql

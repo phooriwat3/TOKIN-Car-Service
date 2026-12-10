@@ -36,6 +36,7 @@ export async function loadProfile(supabase: SupabaseClient): Promise<User> {
       "id,employee_id,full_name,role,department_id,department:departments(name)",
     )
     .eq("id", authData.user.id)
+    .eq("is_active", true)
     .single();
   throwIfError(error);
   const row = data as ProfileRow;
@@ -49,7 +50,7 @@ export async function loadProfile(supabase: SupabaseClient): Promise<User> {
   };
 }
 
-function mapBooking(row: any): Booking {
+export function mapBooking(row: any): Booking {
   const approval = [...(row.approvals ?? [])].sort((a, b) =>
     String(b.acted_at).localeCompare(String(a.acted_at)),
   )[0];
@@ -101,8 +102,6 @@ function mapBooking(row: any): Booking {
     withStaff: row.with_staff ?? false,
     vehicleTypePref: row.vehicle_type_pref,
     driverRequired: row.driver_required,
-    urgent: row.urgent,
-    urgentReason: row.urgent_reason ?? undefined,
     afterHours: row.after_hours,
     overtimeTransport: row.overtime_transport,
     sourceSystem: row.source_system ?? "transport_portal",
@@ -110,6 +109,7 @@ function mapBooking(row: any): Booking {
     sourceConfirmed: row.source_confirmed ?? false,
     requestOrigin: row.request_origin ?? "employee",
     createdByName: row.created_by_name ?? "",
+    createdById: row.created_by ?? undefined,
     otVerificationStatus: row.ot_verification_status ??
       (row.request_type === "overtime" ? "pending" : "not_required"),
     otVerificationMode: row.ot_verification_mode ?? "tiger_space",
@@ -164,17 +164,23 @@ function mapBooking(row: any): Booking {
 }
 
 export async function loadAppData(supabase: SupabaseClient): Promise<AppData> {
-  const [bookingsResult, vehiclesResult, driversResult, memoriesResult] = await Promise.all([
+  const [bookingsResult, vehiclesResult, driversResult, memoriesResult, assignedResources] = await Promise.all([
     supabase
       .from("bookings")
       .select(
         `
-      *,
+      id,booking_no,requester_id,requester_name,requester_email,requester_employee_id,requester_department,
+      status,request_type,approver_id,approver_name,approver_email,category,using_date,start_time,end_time,
+      pickup_location,destination,purpose,num_passengers,meeting_point,with_staff,vehicle_type_pref,
+      driver_required,after_hours,overtime_transport,source_system,source_reference,source_confirmed,
+      request_origin,created_by_name,created_by,ot_verification_status,ot_verification_mode,ot_verified_at,
+      ot_verification_note,created_at,reject_reason,
       requester:profiles!bookings_requester_id_fkey(full_name),
       department:departments!bookings_department_id_fkey(name),
       booking_passengers(name,seq),
-      overtime_employees(*),
-      approvals(action,comments,acted_at,approver_name,approver_email,approver:profiles!approvals_approver_id_fkey(full_name)),
+      overtime_employees(seq,employee_id,employee_name,employee_email,work_description,work_start,work_end,
+        total_weekly_hours,transport_required,bus_stop,assigned_vehicle_id,assigned_driver_id,assigned_notes),
+      approvals(action,comments,acted_at,approver_name,approver:profiles!approvals_approver_id_fkey(full_name)),
       assignment_drafts(vehicle_id,driver_id,notes,planned_at,updated_at),
       vehicle_assignments(vehicle_id,driver_id,manual_transport_units,assigned_at,notes,driver_accepted),
       trip_logs(actual_time_out,actual_time_in,start_mileage,end_mileage,remarks),
@@ -182,21 +188,23 @@ export async function loadAppData(supabase: SupabaseClient): Promise<AppData> {
     `,
       )
       .order("created_at", { ascending: false }),
-    supabase.from("vehicles").select("*").order("license_plate"),
-    supabase.from("drivers").select("*").order("full_name"),
+    supabase.from("vehicles").select("id,license_plate,brand,model,vehicle_type,capacity,color,year,is_active,notes").order("license_plate"),
+    supabase.from("drivers").select("id,user_id,employee_id,full_name,phone,license_number,license_expiry,is_active,notes").order("full_name"),
     supabase
       .from("transport_unit_memories")
-      .select("*")
+      .select("id,license_plate,brand,vehicle_type,driver_name,driver_phone,times_used,last_used_at")
       .order("last_used_at", { ascending: false }),
+    supabase.rpc("booking_fleet_display"),
   ]);
   throwIfError(bookingsResult.error);
   throwIfError(vehiclesResult.error);
   throwIfError(driversResult.error);
   throwIfError(memoriesResult.error);
+  throwIfError(assignedResources.error);
 
   return {
     bookings: (bookingsResult.data ?? []).map(mapBooking),
-    vehicles: (vehiclesResult.data ?? []).map(
+    vehicles: [...(vehiclesResult.data ?? []), ...assignedResources.data.vehicles].map(
       (row: any): Vehicle => ({
         id: row.id,
         licensePlate: row.license_plate,
@@ -210,15 +218,15 @@ export async function loadAppData(supabase: SupabaseClient): Promise<AppData> {
         notes: row.notes ?? undefined,
       }),
     ),
-    drivers: (driversResult.data ?? []).map(
+    drivers: [...(driversResult.data ?? []), ...assignedResources.data.drivers].map(
       (row: any): Driver => ({
         id: row.id,
         userId: row.user_id ?? undefined,
         employeeId: row.employee_id ?? "",
         fullName: row.full_name,
-        phone: row.phone,
-        licenseNumber: row.license_number,
-        licenseExpiry: row.license_expiry,
+        phone: row.phone ?? "",
+        licenseNumber: row.license_number ?? "",
+        licenseExpiry: row.license_expiry ?? "",
         active: row.is_active,
         notes: row.notes ?? undefined,
       }),
@@ -273,8 +281,6 @@ export async function insertBooking(
       p_destination: booking.destination,
       p_purpose: booking.purpose,
       p_meeting_point: booking.meetingPoint,
-      p_urgent: booking.urgent,
-      p_urgent_reason: booking.urgentReason ?? null,
       p_verification_mode: booking.otVerificationMode ?? "tiger_space",
     });
     throwIfError(error);
@@ -320,8 +326,6 @@ export async function insertBooking(
       meeting_point: booking.meetingPoint,
       vehicle_type_pref: booking.vehicleTypePref,
       driver_required: booking.driverRequired,
-      urgent: booking.urgent,
-      urgent_reason: booking.urgentReason ?? null,
       after_hours: booking.afterHours,
       overtime_transport: booking.overtimeTransport,
     })
@@ -447,6 +451,11 @@ export async function persistBookingUpdate(
       p_toll_fee: patch.tripLog.tollFee,
       p_parking_fee: patch.tripLog.parkingFee,
       p_remarks: patch.tripLog.remarks ?? null,
+    });
+  } else if (patch.status === "cancelled") {
+    result = await supabase.rpc("admin_cancel_booking", {
+      p_booking_id: id,
+      p_reason: patch.rejectReason ?? "",
     });
   } else {
     result = await supabase

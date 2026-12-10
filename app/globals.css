@@ -1,6 +1,5 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+@config "../tailwind.config.mjs";
 
 @font-face {
   font-family: "Sarabun";
@@ -11,23 +10,21 @@
 }
 
 :root {
-  /* === Brand — Sapphire Blue === */
-  --brand-950: #040d1a;
-  --brand-900: #071628;
-  --brand-800: #0a2240;
-  --brand-700: #0d3261;
-  --brand-600: #0f4285;
-  --brand-500: #1457ad;
-  --brand-400: #2e71c9;
-  --brand-300: #5b99e0;
-  --brand-200: #a8cdf0;
-  --brand-100: #daeaf9;
-  --brand-50: #f0f7fd;
+  /* The corporate primitives are set on the root by lib/brand-colors.ts. */
+  --brand-950: #3b1a10;
+  --brand-900: #642910;
+  --brand-800: #913714;
+  --brand-400: #ea845a;
+  --brand-300: #f0a78a;
+  --brand-200: #f5c8b6;
+  --brand-100: #fbe4da;
+  --brand-50: #fff4ee;
 
   /* Legacy aliases (for backward compat) */
-  --brand: var(--brand-500);
-  --brand-dark: var(--brand-700);
+  --brand: var(--brand-700);
+  --brand-dark: var(--brand-800);
   --brand-light: var(--brand-50);
+  --focus: var(--brand-600);
 
   /* === Amber Accent === */
   --accent-600: #b45309;
@@ -39,41 +36,43 @@
   --accent-light: var(--accent-50);
 
   /* === Semantic === */
-  --success: #16a34a;
   --success-light: #dcfce7;
-  --danger: #dc2626;
   --danger-light: #fee2e2;
-  --warning: #d97706;
   --warning-light: #fef3c7;
-  --info: #2563eb;
-  --info-light: #dbeafe;
-  --violet: #7c3aed;
-  --violet-light: #ede9fe;
+  --info: var(--brand-700);
+  --info-light: var(--brand-50);
 
   /* === Neutrals === */
-  --ink: #0f172a;
-  --ink-2: #1e293b;
-  --text-secondary: #475569;
-  --text-muted: #94a3b8;
-  --text-placeholder: #cbd5e1;
+  --neutral-50: var(--canvas);
+  --neutral-100: #eeeeee;
+  --neutral-200: #dfdfdf;
+  --neutral-300: #c7c7c7;
+  --neutral-500: #666666;
+  --neutral-600: var(--text-secondary);
+  --neutral-700: #454545;
+  --neutral-800: var(--ink);
+  --neutral-900: #2b2b2b;
+  --neutral-950: #242424;
+  --ink-2: var(--neutral-700);
+  --text-muted: var(--neutral-500);
+  --text-placeholder: var(--neutral-500);
 
   /* === Surfaces === */
-  --canvas: #f8fafc;
-  --surface: #ffffff;
-  --surface-2: #f1f5f9;
-  --surface-3: #e2e8f0;
-  --line: #e2e8f0;
-  --line-2: #cbd5e1;
+  --surface-2: var(--neutral-50);
+  --surface-3: var(--neutral-100);
+  --line: var(--neutral-200);
+  --line-2: var(--neutral-300);
+  --line-control: var(--neutral-400);
 
   /* === Sidebar === */
-  --sidebar-bg-from: #ffffff;
-  --sidebar-bg-to: #ffffff;
+  --sidebar-bg-from: var(--surface);
+  --sidebar-bg-to: var(--surface);
   --sidebar-active-bg: var(--brand-50);
   --sidebar-hover-bg: var(--surface-2);
   --sidebar-border: var(--line);
   --sidebar-text: var(--ink);
   --sidebar-text-muted: var(--text-secondary);
-  --sidebar-accent: var(--brand-500);
+  --sidebar-accent: var(--brand-600);
 
   /* === Typography === */
   --font-display: "Inter", "Sarabun", "Segoe UI", system-ui, sans-serif;
@@ -81,26 +80,26 @@
   --font-mono: "JetBrains Mono", "Fira Code", "Cascadia Code", monospace;
 
   /* === Shadows === */
-  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.05);
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.04);
-  --shadow-md: 0 4px 6px rgba(0, 0, 0, 0.07), 0 2px 4px rgba(0, 0, 0, 0.04);
-  --shadow-lg: 0 10px 15px rgba(0, 0, 0, 0.08), 0 4px 6px rgba(0, 0, 0, 0.04);
-  --shadow-xl: 0 20px 25px rgba(0, 0, 0, 0.1), 0 10px 10px rgba(0, 0, 0, 0.04);
-  --shadow-sidebar: 4px 0 32px rgba(5, 15, 30, 0.2);
-  --shadow-header: 0 1px 0 rgba(15, 23, 42, 0.08);
-  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.05);
-  --shadow-card-hover: 0 3px 8px rgba(15, 23, 42, 0.08);
-  --shadow-modal: 0 16px 36px rgba(5, 15, 30, 0.18);
-  --shadow-btn: 0 1px 3px rgba(14, 87, 173, 0.25), 0 1px 1px rgba(0, 0, 0, 0.05);
+  --shadow-xs: 0 1px 2px rgb(0 0 0 / 3%);
+  --shadow-sm: 0 1px 3px rgb(0 0 0 / 5%);
+  --shadow-md: 0 2px 4px rgb(0 0 0 / 5%);
+  --shadow-lg: 0 3px 8px rgb(0 0 0 / 7%);
+  --shadow-xl: var(--shadow-lg);
+  --shadow-sidebar: none;
+  --shadow-header: 0 1px 0 var(--line);
+  --shadow-card: none;
+  --shadow-card-hover: var(--shadow-xs);
+  --shadow-modal: var(--shadow-lg);
+  --shadow-btn: var(--shadow-xs);
 
   /* === Layout === */
   --sidebar-w: 260px;
   --header-h: 64px;
   --radius-sm: 2px;
-  --radius-md: 4px;
-  --radius-lg: 8px;
-  --radius-xl: 10px;
-  --radius-2xl: 12px;
+  --radius-md: 3px;
+  --radius-lg: 4px;
+  --radius-xl: var(--radius-lg);
+  --radius-2xl: var(--radius-lg);
 }
 
 * {
@@ -112,7 +111,7 @@ html {
   text-size-adjust: 100%;
   -webkit-text-size-adjust: 100%;
   background: var(--canvas);
-  scrollbar-color: #c7d2de transparent;
+  scrollbar-color: var(--line-2) transparent;
   scrollbar-width: thin;
 }
 
@@ -124,6 +123,11 @@ body {
   -moz-osx-font-smoothing: grayscale;
   font-feature-settings: "kern" 1, "tnum" 1;
   line-height: 1.5;
+  min-height: 100vh;
+}
+
+main {
+  isolation: isolate;
 }
 
 h1,
@@ -227,7 +231,7 @@ table {
 
 /* Focus-visible ring using brand color */
 *:focus-visible {
-  outline: 2px solid var(--brand-500);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
@@ -240,11 +244,11 @@ table {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #c7d2de;
+  background: var(--line-2);
   border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #a0aec0;
+  background: var(--neutral-400);
 }
 
 @media (prefers-reduced-motion: reduce) {

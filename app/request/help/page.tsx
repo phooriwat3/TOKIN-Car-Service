@@ -142,8 +142,8 @@ function HelpContent() {
     {
       label: "GA assigns",
       sub: "Vehicle & driver set",
-      color: "bg-violet-light border-violet/30 text-violet",
-      dot: "bg-violet",
+      color: "bg-surface-2 border-line text-ink",
+      dot: "bg-gray-600",
     },
     {
       label: "Driver picks up",
@@ -199,7 +199,7 @@ function HelpContent() {
   return (
     <main className="flex min-h-screen flex-col bg-canvas">
       {/* Header — same pattern as PublicFrame */}
-      <header className="border-b border-line bg-white px-4 sm:px-6 shadow-sm">
+      <header className="border-b border-line bg-white px-4 sm:px-6">
         <div className="mx-auto flex h-16 min-w-0 max-w-[1080px] items-center justify-between gap-3">
           <Link
             href={backUrl}
@@ -248,7 +248,9 @@ function HelpContent() {
             <div>
               <p className="font-bold">Plan before you request</p>
               <p className="mt-1 leading-5 text-amber-900">
-                Overtime Transport: submit by 15:30 (requests close at 16:00). Off-site Business Transport: submit at least 24 hours in advance.
+                Overtime Transport: submit by 15:30 (requests close at 16:00).
+                Off-site Business Transport: submit at least 24 hours in
+                advance.
               </p>
             </div>
           </div>
@@ -271,7 +273,7 @@ function HelpContent() {
 
               <div className="grid gap-4 sm:grid-cols-2">
                 {/* OT Transport */}
-                <div className="rounded-lg border border-line bg-[#fafbfc] p-4 space-y-2">
+                <div className="rounded-lg border border-line bg-surface-2 p-4 space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="flex h-7 w-7 items-center justify-center rounded-md bg-brand-light text-brand">
                       <Clock3 size={15} />
@@ -287,15 +289,24 @@ function HelpContent() {
                   </p>
                   <ul className="text-xs text-gray-600 space-y-1.5 pt-1 border-t border-line">
                     <li className="flex items-center gap-1.5">
-                      <CheckCircle2 size={12} className="text-success shrink-0" />
+                      <CheckCircle2
+                        size={12}
+                        className="text-success shrink-0"
+                      />
                       Must submit OT in Tiger OpenSpace first
                     </li>
                     <li className="flex items-center gap-1.5">
-                      <CheckCircle2 size={12} className="text-success shrink-0" />
+                      <CheckCircle2
+                        size={12}
+                        className="text-success shrink-0"
+                      />
                       Normal cut-off: 15:30 (Window closes 16:00)
                     </li>
                     <li className="flex items-center gap-1.5">
-                      <CheckCircle2 size={12} className="text-success shrink-0" />
+                      <CheckCircle2
+                        size={12}
+                        className="text-success shrink-0"
+                      />
                       Drop-off at your usual bus stop / route
                     </li>
                   </ul>
@@ -308,7 +319,7 @@ function HelpContent() {
                 </div>
 
                 {/* Car Service */}
-                <div className="rounded-lg border border-line bg-[#fafbfc] p-4 space-y-2">
+                <div className="rounded-lg border border-line bg-surface-2 p-4 space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="flex h-7 w-7 items-center justify-center rounded-md bg-brand-light text-brand">
                       <Car size={15} />
@@ -324,15 +335,24 @@ function HelpContent() {
                   </p>
                   <ul className="text-xs text-gray-600 space-y-1.5 pt-1 border-t border-line">
                     <li className="flex items-center gap-1.5">
-                      <CheckCircle2 size={12} className="text-success shrink-0" />
+                      <CheckCircle2
+                        size={12}
+                        className="text-success shrink-0"
+                      />
                       Submit at least 24 hours (1 working day) prior
                     </li>
                     <li className="flex items-center gap-1.5">
-                      <CheckCircle2 size={12} className="text-success shrink-0" />
-                      Requires Department Approver email approval
+                      <CheckCircle2
+                        size={12}
+                        className="text-success shrink-0"
+                      />
+                      Requires Department Approver approval in Teams
                     </li>
                     <li className="flex items-center gap-1.5">
-                      <CheckCircle2 size={12} className="text-success shrink-0" />
+                      <CheckCircle2
+                        size={12}
+                        className="text-success shrink-0"
+                      />
                       Specify meeting point &amp; passenger details
                     </li>
                   </ul>
@@ -361,12 +381,12 @@ function HelpContent() {
                 <Step
                   number={2}
                   title="Search & select your name from directory"
-                  body="Type your English name in the 'Employee name' field and select your record from the dropdown. Your email, ID, and department will fill automatically."
+                  body="Enter your company email and select your record from the directory. Check your name and employee number, then choose your department."
                 />
                 <Step
                   number={3}
-                  title="Fill trip details & approver"
-                  body="For OT: select date, shift hours, and bus stop. For Off-site Business Transport: select travel date, hours, pickup/destination, purpose, and choose your Department Approver."
+                  title="Enter trip details"
+                  body="For OT, enter your date, shift hours, phone and drop-off point. For off-site trips, choose your department approver in the employee step, then enter your travel schedule, route and purpose."
                 />
                 <Step
                   number={4}
@@ -406,22 +426,30 @@ function HelpContent() {
                 ))}
               </div>
 
-              <div className="mt-4 rounded-lg bg-blue-50 border border-blue-100 p-3.5 text-xs text-blue-900 space-y-2">
+              <div className="mt-4 rounded-lg bg-surface-2 border border-line p-3.5 text-xs text-ink space-y-2">
                 <p className="font-semibold flex items-center gap-1.5 text-sm">
                   <ShieldCheck size={15} className="text-brand shrink-0" />
                   Dual Verification &amp; Approval System
                 </p>
                 <div className="grid gap-2 sm:grid-cols-2 pt-1">
-                  <div className="rounded border border-blue-200/60 bg-white/70 p-2.5">
-                    <p className="font-bold text-ink text-xs">Off-site Business Transport</p>
+                  <div className="rounded border border-line/60 bg-white/70 p-2.5">
+                    <p className="font-bold text-ink text-xs">
+                      Off-site Business Transport
+                    </p>
                     <p className="mt-1 text-slate-600 leading-normal">
-                      A 1-click approval email is sent directly to your selected Department Approver. GA assigns vehicles after manager approval.
+                      An approval card in Microsoft Teams is sent to your selected
+                      Department Approver. GA assigns vehicles after manager
+                      approval.
                     </p>
                   </div>
-                  <div className="rounded border border-blue-200/60 bg-white/70 p-2.5">
-                    <p className="font-bold text-ink text-xs">Overtime Transport</p>
+                  <div className="rounded border border-line/60 bg-white/70 p-2.5">
+                    <p className="font-bold text-ink text-xs">
+                      Overtime Transport
+                    </p>
                     <p className="mt-1 text-slate-600 leading-normal">
-                      Transport-only booking. GA verifies your approved hours against the <strong>Tiger OpenSpace</strong> report before van dispatch.
+                      Transport-only booking. GA verifies your approved hours
+                      against the <strong>Tiger OpenSpace</strong> report before
+                      van dispatch.
                     </p>
                   </div>
                 </div>
@@ -441,7 +469,7 @@ function HelpContent() {
                 />
                 <FaqItem
                   question="Do I need to submit OT in Tiger OpenSpace before requesting transport?"
-                  answer="Yes, transport requests for overtime are cross-verified against Tiger OpenSpace approved reports by HR/GA. You may submit this transport booking immediately, and GA will verify records prior to vehicle dispatch."
+                  answer="Yes. You can book transport while your Tiger OpenSpace requisition is pending. HR/GA verifies the approved OT record before dispatch."
                 />
                 <FaqItem
                   question="What is the daily cutoff time for OT transport requests?"
@@ -453,15 +481,15 @@ function HelpContent() {
                 />
                 <FaqItem
                   question="Who approves my off-site business transport request?"
-                  answer="Select your active Department Manager/Approver from the directory search in the form. An email notification with a 1-click approval button will be sent to them directly."
+                  answer="Select your active Department Manager/Approver from the directory search in the form. They receive a Microsoft Teams message with a secure approval link."
                 />
                 <FaqItem
                   question="Can I edit or cancel my request after submitting?"
-                  answer="Yes. Open your unique Manage Request link (or find it in your confirmation email) to edit details or cancel before the cutoff time."
+                  answer="Use your Manage Request link while the request is waiting for approval or OT verification. After approval or driver assignment, contact GA; GA will cancel the trip and notify the assigned driver."
                 />
                 <FaqItem
                   question="How do I know which driver or vehicle was assigned to me?"
-                  answer="Once GA assigns a vehicle, you will receive an email notification. You can also view the driver's name, phone number, and vehicle license plate on your Manage Request page."
+                  answer="Once GA assigns a vehicle, you will receive a Microsoft Teams message. You can also view the driver's name, phone number, and vehicle license plate on your Manage Request page."
                 />
                 <FaqItem
                   question="Why does my OT request say 'Waiting for HR/GA verification'?"
@@ -501,9 +529,7 @@ function HelpContent() {
               <div className="space-y-3">
                 {manageItems.map((m, i) => (
                   <div key={i} className="flex items-start gap-2.5 text-xs">
-                    <span className="mt-0.5 text-brand shrink-0">
-                      {m.icon}
-                    </span>
+                    <span className="mt-0.5 text-brand shrink-0">{m.icon}</span>
                     <span className="text-gray-600 leading-5">{m.text}</span>
                   </div>
                 ))}
@@ -527,7 +553,7 @@ function HelpContent() {
                   <strong>Off-site transport:</strong> 24-hr advance notice
                 </li>
                 <li>
-                  <strong>Off-site transport:</strong> Manager email approval
+                  <strong>Off-site transport:</strong> Manager approval in Teams
                 </li>
                 <li>Save your Manage Link to track driver &amp; vehicle</li>
               </ul>
@@ -555,7 +581,7 @@ function HelpContent() {
                   href="https://teams.microsoft.com/l/chat/0/0?users=Treebuppha.Saraphan@yageo.com"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex items-center justify-center gap-2 rounded-lg bg-[#464EB8] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#3b429f]"
+                  className="flex items-center justify-center gap-2 rounded-lg bg-brand-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-brand-700"
                 >
                   <MessageSquare size={14} aria-hidden="true" />
                   Teams chat

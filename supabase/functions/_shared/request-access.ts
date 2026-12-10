@@ -31,6 +31,12 @@ const time = (value: unknown, label: string) => {
   return text;
 };
 
+const validateDeparture = (usingDate: string, startTime: string, now = Date.now()) => {
+  const departure = Date.parse(`${usingDate}T${startTime}:00+07:00`);
+  if (!Number.isFinite(departure) || departure <= now)
+    throw new Error("Departure must be later than the current Thailand time.");
+};
+
 const token = (value: unknown) => {
   const text = typeof value === "string" ? value.trim() : "";
   if (!/^[A-Za-z0-9_-]{32,512}$/.test(text))
@@ -50,7 +56,7 @@ const sha256Hex = async (value: string) => {
 
 const randomToken = () => {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
-  return btoa(String.fromCharCode(...bytes))
+  return btoa(String.fromCharCode(...Array.from(bytes)))
     .replace(/\+/g, "-")
     .replace(/\//g, "_")
     .replace(/=+$/g, "");
@@ -80,4 +86,5 @@ export {
   sha256Hex,
   time,
   token,
+  validateDeparture,
 };

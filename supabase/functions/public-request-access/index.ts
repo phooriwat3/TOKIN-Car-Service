@@ -1,6 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeaders, json } from '../_shared/http.ts';
 import { sha256Hex, token } from '../_shared/request-access.ts';
+import { requesterPermissions } from '../_shared/requester-permissions.ts';
 
 type Sequenced = { seq: number };
 type PassengerRow = Sequenced & { name: string };
@@ -61,9 +62,8 @@ Deno.serve(async (request) => {
       .update({ last_accessed_at: new Date().toISOString() })
       .eq('id', access.id);
 
-    const editable = ['pending_approval', 'pending_ot_verification', 'changes_requested', 'approved', 'assigned'].includes(booking.status);
-    const canCancel = editable ||
-      (booking.request_type === 'overtime' && booking.status === 'approved');
+    const permissions = requesterPermissions(booking.status);
+    const privateOvertime = booking.request_type === "overtime" && !permissions.canEdit;
     return json({
       request: {
         id: booking.id,
@@ -81,14 +81,14 @@ Deno.serve(async (request) => {
         usingDate: booking.using_date,
         startTime: String(booking.start_time).slice(0, 5),
         endTime: String(booking.end_time).slice(0, 5),
-        pickupLocation: booking.pickup_location,
-        destination: booking.destination,
-        purpose: booking.purpose,
+        pickupLocation: privateOvertime ? '' : booking.pickup_location,
+        destination: privateOvertime ? '' : booking.destination,
+        purpose: privateOvertime ? '' : booking.purpose,
         meetingPoint: booking.meeting_point,
         withStaff: booking.with_staff,
-        passengers: ((booking.booking_passengers ?? []) as PassengerRow[])
+        passengers: privateOvertime ? [] : ((booking.booking_passengers ?? []) as PassengerRow[])
           .sort((a, b) => a.seq - b.seq).map(item => item.name),
-        overtimeEmployees: ((booking.overtime_employees ?? []) as OvertimeRow[])
+        overtimeEmployees: privateOvertime ? [] : ((booking.overtime_employees ?? []) as OvertimeRow[])
           .sort((a, b) => a.seq - b.seq).map(item => ({
             employeeId: item.employee_id,
             employeeName: item.employee_name,
@@ -99,11 +99,11 @@ Deno.serve(async (request) => {
             transportRequired: item.transport_required,
             busStop: item.bus_stop ?? '',
           })),
-        rejectReason: booking.reject_reason ?? '',
+        rejectReason: privateOvertime ? '' : booking.reject_reason ?? '',
         createdAt: booking.created_at,
         updatedAt: booking.updated_at,
       },
-      permissions: { canEdit: editable, canCancel },
+      permissions,
     });
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : 'Unable to load request.';
