@@ -14,6 +14,7 @@ concurrency:
 
 jobs:
   deliver:
+    if: ${{ vars.ENABLE_WORKFLOW_OUTBOX == 'true' }}
     name: Deliver queued workflow notifications
     runs-on: ubuntu-latest
     timeout-minutes: 5

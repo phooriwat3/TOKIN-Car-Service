@@ -46,6 +46,8 @@ environments pointed at their matching Supabase project. The workflow fails
 closed when this variable is missing or malformed; it never falls back to a
 hardcoded project.
 
+The job stays skipped until the repository variable `ENABLE_WORKFLOW_OUTBOX` is set to `true`. Set it only for an approved scheduler and target after confirming the existing trigger arrangement. Clear it to pause future jobs and review any invocation already in progress.
+
 Only one schedule is required. Concurrent invocations are safe because rows are
 leased with `FOR UPDATE SKIP LOCKED`. Do not place the secret in a query string.
 Keep the same independently generated secret in the GitHub Actions repository
