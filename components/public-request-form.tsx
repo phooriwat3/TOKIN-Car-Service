@@ -63,11 +63,14 @@ const emptyEmployee = (): OvertimeEmployee => ({
 
 export default function PublicRequestForm({
   initialType,
+  initialDate,
   sqlServerMode = false,
 }: {
   initialType?: RequestType;
+  initialDate: string;
   sqlServerMode?: boolean;
-} = {}) {
+}) {
+  const [minimumDate, setMinimumDate] = useState(initialDate);
   const [requestType, setRequestType] = useState<RequestType | null>(
     initialType ?? null,
   );
@@ -87,7 +90,7 @@ export default function PublicRequestForm({
   const [referenceError, setReferenceError] = useState("");
   const idempotencyKey = useRef<string | null>(null);
   const idempotencyPayload = useRef<string | null>(null);
-  const [usingDate, setUsingDate] = useState(getTodayString);
+  const [usingDate, setUsingDate] = useState(initialDate);
   const [startTime, setStartTime] = useState("08:00");
   const [endTime, setEndTime] = useState("17:00");
   const [pickupLocation, setPickupLocation] = useState("TOKIN Main Office");
@@ -120,6 +123,9 @@ export default function PublicRequestForm({
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, [requestType]);
+  useEffect(() => {
+    setMinimumDate(getTodayString());
+  }, []);
   useEffect(() => {
     if (!sqlServerMode) return;
     const controller = new AbortController();
@@ -589,7 +595,7 @@ export default function PublicRequestForm({
               step={bookingStep}
               error={error}
               errorField={errorField}
-              minimumDate={getTodayString()}
+              minimumDate={minimumDate}
               onRequesterChange={(field: RequesterField, value: string) => {
                 if (field === "name") {
                   setRequesterName(value);
@@ -643,7 +649,7 @@ export default function PublicRequestForm({
               step={bookingStep}
               error={error}
               errorField={errorField}
-              minimumDate={getTodayString()}
+              minimumDate={minimumDate}
               onRequesterChange={(field: RequesterField, value: string) => {
                 if (field === "name") {
                   setRequesterName(value);

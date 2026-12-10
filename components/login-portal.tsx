@@ -15,6 +15,7 @@ export function LoginPortal() {
     configured,
     authenticated,
     loading,
+    dataReady,
     error,
     role,
     enterLocalAdmin,
@@ -184,6 +185,7 @@ export function LoginPortal() {
             size="lg"
             type="button"
             className="mt-5 w-full"
+            disabled={!dataReady}
             onClick={enterDemo}
           >
             Continue as administrator

@@ -1,5 +1,21 @@
 import { expect, test } from "@playwright/test";
 
+test("stale demo roles cannot replace the admin workspace or expose retired driver access", async ({ page }) => {
+  test.skip(Boolean(process.env.BASE_URL), "Uses the isolated local demo.");
+  await page.addInitScript(() => localStorage.setItem("csrs-role", "requester"));
+  await page.goto("/admin/bookings");
+  await expect(page.getByRole("navigation", { name: "Workspace navigation" }).getByRole("link"))
+    .toHaveText(["Bookings", "Transport Planning", "Schedule", "Vehicles", "Service Providers", /^Notifications/]);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("csrs-role"))).toBeNull();
+  await expect(page.locator("header [title='Kanya Boonmee']")).toHaveCount(0);
+  await page.goto("/request");
+  await expect(page.getByRole("navigation", { name: "Transport services" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Workspace navigation" })).toHaveCount(0);
+  await expect(page.locator("header [title='Kanya Boonmee']")).toHaveCount(0);
+  const retired = await page.request.get("/driver/trips");
+  expect(retired.status()).toBe(404);
+});
+
 test("the GA queue opens the correct booking action and preselects a trip on its service date", async ({ page }, info) => {
   test.skip(Boolean(process.env.BASE_URL), "Uses local synthetic booking records.");
   await page.goto("/admin/login");

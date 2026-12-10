@@ -1,4 +1,7 @@
 import PublicRequestForm from "@/components/public-request-form";
+import { getBangkokDateString } from "@/lib/date-format";
+
+export const dynamic = "force-dynamic";
 
 export const metadata = {
   title: "Overtime Transport Request | TOKIN Transport",
@@ -6,5 +9,5 @@ export const metadata = {
 };
 
 export default function OvertimeRequestPage() {
-  return <PublicRequestForm initialType="overtime" />;
+  return <PublicRequestForm initialType="overtime" initialDate={getBangkokDateString()} />;
 }

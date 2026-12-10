@@ -173,7 +173,7 @@ export function AppShell({ children, sqlServer }: { children: React.ReactNode; s
   ) return <>{children}</>;
   const loginPath = role === 'admin' ? '/admin/login' : '/request';
 
-  if (configured && loading)
+  if (!dataReady || (configured && loading))
     return (
       <div className="grid min-h-screen place-items-center bg-canvas text-sm text-slate-600">
         <div className="flex flex-col items-center gap-3 rounded-xl border border-slate-200 bg-white px-8 py-7 shadow-card">
