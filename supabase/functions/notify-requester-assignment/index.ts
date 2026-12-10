@@ -35,10 +35,10 @@ Deno.serve(async (request: Request) => {
     });
     const { data: profile } = await db
       .from("profiles")
-      .select("role")
+      .select("role,is_active")
       .eq("id", authData.user.id)
       .single();
-    if (profile?.role !== "admin")
+    if (profile?.role !== "admin" || profile.is_active !== true)
       return json({ error: "Admin access required." }, 403);
 
     const body = await request.json();
@@ -47,14 +47,12 @@ Deno.serve(async (request: Request) => {
       .from("bookings")
       .select(
         `
-      id,booking_no,revision_no,request_type,request_origin,requester_name,requester_email,requester_department,using_date,start_time,end_time,pickup_location,destination,purpose,num_passengers,
+      id,booking_no,revision_no,request_type,requester_email,using_date,start_time,end_time,pickup_location,destination,
       vehicle_assignments(
-        vehicle_id,driver_id,notes,manual_transport_units,
+        manual_transport_units,
         vehicle:vehicles(license_plate,brand,model),
-        driver:drivers(full_name,phone)
-      ),
-      booking_passengers(name,seq),
-      overtime_employees(*)
+        driver:drivers(full_name)
+      )
     `,
       )
       .eq("id", bookingId)
@@ -87,23 +85,8 @@ Deno.serve(async (request: Request) => {
           brand: vehicle.brand,
           model: vehicle.model,
         };
-    const emailDriver = primaryManualUnit
-      ? {
-          name: primaryManualUnit.driverName || "Driver pending",
-          phone: primaryManualUnit.driverPhone ?? "",
-        }
-      : { name: driver.full_name, phone: driver.phone };
-    const overtimeStops = Array.from(
-      new Set(
-        (booking.overtime_employees ?? [])
-          .filter((employee: any) => employee.transport_required)
-          .map((employee: any) => String(employee.bus_stop ?? "").trim())
-          .filter(Boolean),
-      ),
-    );
-    const emailDestination = booking.request_type === "overtime" && overtimeStops.length
-      ? overtimeStops.join(" → ")
-      : booking.destination;
+    const overtime = booking.request_type === "overtime";
+    const driverName = primaryManualUnit ? primaryManualUnit.driverName || "Driver pending" : driver.full_name;
 
     const documentToken = randomToken();
     const documentTokenHash = await sha256Hex(documentToken);
@@ -154,18 +137,18 @@ Deno.serve(async (request: Request) => {
       usingDate: booking.using_date,
       startTime: String(booking.start_time).slice(0, 5),
       endTime: String(booking.end_time).slice(0, 5),
-      pickupLocation: booking.pickup_location,
-      destination: emailDestination,
+      pickupLocation: overtime ? "" : booking.pickup_location,
+      destination: overtime ? "" : booking.destination,
       viewUrl,
       pdfUrl,
       expiresAt: documentExpiresAt,
-      vehicleLabel: [
+      vehicleLabel: overtime ? "" : [
         emailVehicle.licensePlate,
         emailVehicle.brand,
         emailVehicle.model,
       ].filter(Boolean).join(" - "),
-      driverName: emailDriver.name,
-      transportUnitCount: transportUnits.length || 1,
+      driverName: overtime ? "" : driverName,
+      transportUnitCount: overtime ? undefined : transportUnits.length || 1,
     });
 
     let delivered = false;

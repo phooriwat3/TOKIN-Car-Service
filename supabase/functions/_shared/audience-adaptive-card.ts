@@ -222,17 +222,21 @@ const assignmentCard = (input: AssignmentCardInput): AdaptiveCard => card(
     {
       type: "FactSet",
       facts: [
-        ...requestFacts(input),
-        { title: "Vehicle", value: clean(input.vehicleLabel, 200) },
-        { title: "Driver", value: clean(input.driverName, 160) },
-        ...(input.transportUnitCount && input.transportUnitCount > 1
+        ...requestFacts(input.requestType === "overtime" ? { ...input, pickupLocation: "", destination: "" } : input),
+        ...(input.requestType === "overtime" ? [] : [
+          { title: "Vehicle", value: clean(input.vehicleLabel, 200) },
+          { title: "Driver", value: clean(input.driverName, 160) },
+        ]),
+        ...(input.requestType !== "overtime" && input.transportUnitCount && input.transportUnitCount > 1
           ? [{ title: "Vehicles", value: String(input.transportUnitCount) }]
           : []),
       ],
     },
     {
       type: "TextBlock",
-      text: "Driver phone numbers and passenger details are available only in the secure assignment page.",
+      text: input.requestType === "overtime"
+        ? "Open the secure assignment page for the trip summary."
+        : "Driver phone numbers and passenger details are available only in the secure assignment page.",
       wrap: true,
       size: "Small",
       isSubtle: true,
