@@ -21,7 +21,7 @@ export function maskPhoneNumber(
   if (!trimmed) return "";
 
   // GA Admin can view unmasked phones for operational dispatch if requested
-  if ((viewerRole === "admin" || viewerRole === "driver") && forceUnmask) {
+  if ((viewerRole === "admin") && forceUnmask) {
     return trimmed;
   }
 
@@ -86,7 +86,7 @@ export function maskDropoffLocation(
   if (!trimmed) return "";
 
   // Admin and Driver need exact pinpoint for navigation
-  if (viewerRole === "admin" || viewerRole === "driver") {
+  if (viewerRole === "admin") {
     return trimmed;
   }
 

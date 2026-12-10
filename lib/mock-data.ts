@@ -29,14 +29,6 @@ export const demoUsers: User[] = [
     department: "General Affairs",
     role: "admin",
   },
-  {
-    id: "u-driver",
-    employeeId: "D0031",
-    fullName: "Somchai Dee",
-    email: "somchai@tokin.example",
-    department: "General Affairs",
-    role: "driver",
-  },
 ];
 export const seedData: AppData = {
   transportMemories: [],
@@ -78,7 +70,6 @@ export const seedData: AppData = {
   drivers: [
     {
       id: "d1",
-      userId: "u-driver",
       employeeId: "D0031",
       fullName: "Somchai Dee",
       phone: "081-555-0131",

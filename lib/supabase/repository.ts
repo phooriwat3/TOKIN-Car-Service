@@ -40,6 +40,8 @@ export async function loadProfile(supabase: SupabaseClient): Promise<User> {
     .single();
   throwIfError(error);
   const row = data as ProfileRow;
+  if (!["requester", "approver", "admin", "finance", "executive", "auditor"].includes(row.role))
+    throw new Error("This account has no supported transport role.");
   return {
     id: row.id,
     employeeId: row.employee_id,
@@ -408,8 +410,6 @@ export async function persistBookingUpdate(
       p_action: patch.approval.action,
       p_comments: patch.approval.comments,
     });
-  } else if (patch.assignment && patch.assignment.accepted) {
-    result = await supabase.rpc("accept_assignment", { p_booking_id: id });
   } else if (patch.assignment) {
     result = patch.assignment.manualTransportUnits?.length
       ? await supabase.rpc("assign_booking_manual", {
@@ -420,7 +420,7 @@ export async function persistBookingUpdate(
       : await supabase.rpc("assign_booking", {
           p_booking_id: id,
           p_vehicle_id: patch.assignment.vehicleId,
-          p_driver_id: patch.assignment.driverId,
+          p_driver_id: patch.assignment.driverId ?? null,
           p_notes: patch.assignment.notes ?? null,
         });
     if (patch.overtimeEmployees?.length) {
@@ -441,24 +441,6 @@ export async function persistBookingUpdate(
       p_booking_id: id,
       p_result: patch.otVerificationStatus,
       p_note: patch.otVerificationNote ?? null,
-    });
-  } else if (patch.status === "in_progress" && patch.tripLog) {
-    result = await supabase.rpc("start_trip", {
-      p_booking_id: id,
-      p_actual_time_out: patch.tripLog.actualTimeOut
-        ? new Date(patch.tripLog.actualTimeOut).toISOString()
-        : null,
-      p_start_mileage: patch.tripLog.startMileage,
-    });
-  } else if (patch.status === "completed" && patch.tripLog) {
-    result = await supabase.rpc("complete_trip", {
-      p_booking_id: id,
-      p_actual_time_in: patch.tripLog.actualTimeIn,
-      p_end_mileage: patch.tripLog.endMileage,
-      p_fuel_cost: patch.tripLog.fuelCost,
-      p_toll_fee: patch.tripLog.tollFee,
-      p_parking_fee: patch.tripLog.parkingFee,
-      p_remarks: patch.tripLog.remarks ?? null,
     });
   } else if (patch.status === "cancelled") {
     result = await supabase.rpc("admin_cancel_booking", {
@@ -504,7 +486,6 @@ export async function persistVehicle(
 
 export async function persistDriver(supabase: SupabaseClient, driver: Driver) {
   const payload = {
-    user_id: driver.userId ?? null,
     employee_id: driver.employeeId,
     full_name: driver.fullName,
     phone: driver.phone,

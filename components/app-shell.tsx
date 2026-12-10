@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from './app-provider';
-import { Button, Field, Select } from './ui';
+import { Button } from './ui';
 import { cn } from '@/lib/utils';
 import { Role } from '@/lib/types';
 import { BrandLogo } from './brand';
@@ -42,10 +42,6 @@ const links: Record<Role, { href: string; label: string; icon: LucideIcon }[]> =
     { href: '/admin/service-providers', label: 'Service Providers', icon: Building2 },
     { href: '/admin/notifications', label: 'Notifications', icon: Bell },
   ],
-  driver: [
-    { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { href: '/driver/trips', label: 'Assigned trips', icon: CarFront },
-  ],
   finance: [
     { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { href: '/admin/reports', label: 'Billing & Reports', icon: BarChart3 },
@@ -64,7 +60,6 @@ const portalLabel: Record<Role, string> = {
   requester: 'Request Portal',
   approver: 'Approval by secure link',
   admin: 'Administration',
-  driver: 'Driver Portal',
   finance: 'Finance Portal',
   executive: 'Executive Portal',
   auditor: 'Audit & Compliance',
@@ -139,7 +134,7 @@ function WorkspaceNavigation({
 }
 
 export function AppShell({ children, sqlServer }: { children: React.ReactNode; sqlServer: boolean }) {
-  const { role, user, configured, authenticated, loading, dataReady, error, setRole, signOut } = useApp();
+  const { role, user, configured, authenticated, loading, dataReady, error, signOut } = useApp();
   const path = usePathname();
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
@@ -215,7 +210,6 @@ export function AppShell({ children, sqlServer }: { children: React.ReactNode; s
     requester: '/bookings',
     approver: '/__retired_approver_portal__',
     admin: '/admin',
-    driver: '/driver',
     finance: '/admin/reports',
     executive: '/bookings',
     auditor: '/admin/advanced',
@@ -333,24 +327,7 @@ export function AppShell({ children, sqlServer }: { children: React.ReactNode; s
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            {!configured && (
-              <>
-                <span className="hidden text-xs font-medium text-slate-600 sm:inline">Demo mode</span>
-                <Field label="Demo role" compact className="w-28">
-                  <Select
-                    aria-label="Switch demo role"
-                    value={role}
-                    onChange={(e) => {
-                      setRole(e.target.value as Role);
-                      router.push('/dashboard');
-                    }}
-                    className="font-semibold capitalize"
-                  >
-                    {(['requester', 'admin', 'driver'] as Role[]).map((r) => <option key={r}>{r}</option>)}
-                  </Select>
-                </Field>
-              </>
-            )}
+
             <span title={user.fullName} className="grid size-8 place-items-center rounded-md bg-brand-50 text-xs font-semibold text-brand-800">
               {getInitials(user.fullName)}
             </span>

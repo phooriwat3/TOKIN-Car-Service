@@ -34,11 +34,6 @@ const actionByRole: Record<
     icon: CheckCircle2,
   },
   admin: { href: "/admin/bookings", label: "Manage assignments", icon: Car },
-  driver: {
-    href: "/driver/trips",
-    label: "View assigned trips",
-    icon: CalendarCheck,
-  },
   finance: {
     href: "/admin/reports",
     label: "Contractor billing & reports",
@@ -60,7 +55,6 @@ const listPathByRole: Record<Role, string> = {
   requester: "/bookings",
   approver: "/request",
   admin: "/admin/bookings",
-  driver: "/driver/trips",
   finance: "/admin/reports",
   executive: "/bookings",
   auditor: "/admin/advanced",
@@ -84,10 +78,7 @@ export default function Dashboard() {
       ? booking.requesterId === user.id
       : role === "approver"
         ? booking.department === user.department
-        : role === "driver"
-          ? booking.assignment?.driverId ===
-            data.drivers.find((driver) => driver.userId === user.id)?.id
-          : true,
+        : true,
   );
   const pending = own.filter(
     (booking) =>
@@ -121,9 +112,7 @@ export default function Dashboard() {
         title={`${getGreeting()}, ${user.fullName.split(" ")[0]}.`}
         description={role === "approver"
           ? `${pending} request${pending === 1 ? "" : "s"} waiting for a decision in ${user.department}.`
-          : role === "driver"
-            ? "Review your assigned routes and trip status."
-            : "Review today’s transport requests and fleet activity."}
+          : "Review today’s transport requests and fleet activity."}
         action={
           <Button type="button" size="lg" onClick={() => router.push(action.href)}>
             <ActionIcon size={17} aria-hidden="true" />

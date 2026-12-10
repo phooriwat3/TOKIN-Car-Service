@@ -206,7 +206,8 @@ test("keeps the booking queue and schedule accessible on mobile", async ({ page 
   await page.goto("/admin/login");
   await page.getByRole("button", { name: "Continue as administrator" }).click();
   await expect(page).toHaveURL(/\/admin\/bookings$/);
-  await expect(page.getByRole("combobox", { name: "Switch demo role" })).toHaveValue("admin");
+  await expect(page.getByRole("combobox", { name: "Switch demo role" })).toHaveCount(0);
+  await expect(page.getByText("Demo mode", { exact: true })).toHaveCount(0);
   const menu = page.getByRole("button", { name: "Open navigation menu" });
   await menu.click();
   const drawer = page.getByRole("dialog", { name: "Administration" });

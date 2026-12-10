@@ -37,7 +37,7 @@ export default function AdminBooking({
       status: "assigned",
       assignment: {
         vehicleId,
-        driverId,
+        driverId: driverId || undefined,
         notes,
         accepted: false,
         assignedAt: new Date().toISOString(),
@@ -154,12 +154,12 @@ export default function AdminBooking({
                   ))}
               </Select>
             </Field>
-            <Field label="Driver">
+            <Field label="Driver (optional)">
               <Select
                 value={driverId}
                 onChange={(e) => setDriver(e.target.value)}
               >
-                <option value="">Select driver</option>
+                <option value="">Assign driver later</option>
                 {data.drivers
                   .filter((d) => d.active)
                   .map((d) => (
@@ -187,7 +187,7 @@ export default function AdminBooking({
           )}
           <Button
             className="mt-4"
-            disabled={!vehicleId || !driverId}
+            disabled={!vehicleId}
             onClick={assign}
           >
             Save assignment

@@ -8,8 +8,7 @@ public enum UserRole
     Requester,
     Approver,
     Admin,
-    Driver,
-    Finance,
+    Finance = 5,
     Executive,
     Auditor,
 }

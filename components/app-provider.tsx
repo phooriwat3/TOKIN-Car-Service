@@ -43,7 +43,7 @@ type Ctx = {
   loading: boolean;
   dataReady: boolean;
   error: string | null;
-  setRole: (role: Role) => void;
+  enterLocalAdmin: () => void;
   signIn: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
   deleteAllBookings: () => Promise<number>;
@@ -96,7 +96,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const saved = localStorage.getItem(DATA_KEY);
         setData(snapshotLegacyTrips(saved ? JSON.parse(saved) : demoSeed()));
         const savedRole = localStorage.getItem(ROLE_KEY) as Role | null;
-        if (savedRole && savedRole !== "approver") {
+        if (savedRole === "admin" || savedRole === "requester") {
           setRoleState(savedRole);
           setUser(
             demoUsers.find((item) => item.role === savedRole) ?? demoUsers[0],
@@ -168,11 +168,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem(DATA_KEY, JSON.stringify(data));
   }, [data, demoReady, supabase]);
 
-  const setRole = (nextRole: Role) => {
-    if (supabase) return;
-    setRoleState(nextRole);
-    setUser(demoUsers.find((item) => item.role === nextRole) ?? demoUsers[0]);
-    localStorage.setItem(ROLE_KEY, nextRole);
+  const enterLocalAdmin = () => {
+    if (supabase || !isDemoModeEnabled) return;
+    setRoleState("admin");
+    setUser(demoUsers.find(item => item.role === "admin")!);
+    localStorage.setItem(ROLE_KEY, "admin");
   };
 
   const signIn = async (email: string, password: string) => {
@@ -361,7 +361,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       dataReady: supabase ? !loading : demoReady,
       loading,
       error,
-      setRole,
+      enterLocalAdmin,
       signIn,
       signOut,
       deleteAllBookings,
