@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { useApp } from "@/components/app-provider";
+import { FormFeedback } from "./ga-feedback";
 import { PageHeader } from "@/components/page-header";
 import { Button, Field, Input, Select, Textarea, TimeMaskInput } from "@/components/ui";
 import { createClient } from "@/lib/supabase/client";
@@ -173,7 +174,7 @@ export function AdminDirectBookingForm({ sqlServer }: { sqlServer: boolean }) {
                 .map(person => <option key={person.id} value={person.id}>{person.employeeId} - {person.fullName} ({person.department})</option>)}
             </Select></Field>
           </div>
-          {directoryError && <p role="alert" className="text-sm text-red-700">{directoryError}</p>}
+          <FormFeedback error>{directoryError}</FormFeedback>
           {selected.length > 0 && <ul className="divide-y divide-gray-100">{selected.map((person, index) =>
             <li key={person.id} className="flex items-center justify-between gap-2 py-1 text-sm">
               <span>{person.fullName} <span className="text-gray-600">· {person.employeeId}{index === 0 ? " · Requester" : ""}</span></span>
@@ -194,7 +195,7 @@ export function AdminDirectBookingForm({ sqlServer }: { sqlServer: boolean }) {
         <Field label="Purpose"><Textarea required maxLength={1000} value={purpose} onChange={event => setPurpose(event.target.value)} /></Field>
         {!overtime && <p className="text-sm text-gray-600">This request requires department approval before assignment.</p>}
       </fieldset>
-      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      <FormFeedback error>{error}</FormFeedback>
       <div className="flex justify-end"><Button type="submit" disabled={submitting} size="lg">{submitting ? "Creating…" : "Create booking"}</Button></div>
     </form>
   </>;

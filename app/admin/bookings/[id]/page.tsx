@@ -3,6 +3,7 @@ import { use, useState } from "react";
 import { BookingDetail } from "@/components/booking-detail";
 import { LineDispatchActions } from "@/components/line-dispatch-actions";
 import { useApp } from "@/components/app-provider";
+import { useGaConfirmation } from "@/components/ga-feedback";
 import { Button, Card, Field, Select, Textarea } from "@/components/ui";
 import { findAssignmentConflict } from "@/lib/business";
 import { createLineCancellationMessage } from "@/lib/line-dispatch";
@@ -20,6 +21,7 @@ export default function AdminBooking({
   const [message, setMessage] = useState("");
   const [cancellationReason, setCancellationReason] = useState("");
   const [cancelling, setCancelling] = useState(false);
+  const confirmation = useGaConfirmation();
   const assign = async () => {
     const conflict = findAssignmentConflict(
       data.bookings,
@@ -43,13 +45,7 @@ export default function AdminBooking({
     });
     setMessage("Assignment saved.");
   };
-  const cancelBooking = async () => {
-    const reason = cancellationReason.trim();
-    if (reason.length < 5) {
-      setMessage("Enter a cancellation reason with at least 5 characters.");
-      return;
-    }
-    if (!window.confirm(`Cancel ${b?.bookingNo ?? "this request"}?`)) return;
+  const cancelBooking = async (reason: string) => {
     setCancelling(true);
     setMessage("");
     try {
@@ -83,6 +79,7 @@ export default function AdminBooking({
       : [];
   return (
     <div className="space-y-5">
+      {confirmation.dialog}
       <BookingDetail id={id} admin />
       {b && ["approved", "assigned", "scheduled"].includes(b.status) && (
         <Card className="border-l-4 border-l-red-500 p-5">
@@ -102,7 +99,9 @@ export default function AdminBooking({
             className="mt-4"
             variant="danger"
             disabled={cancelling || cancellationReason.trim().length < 5}
-            onClick={cancelBooking}
+            onClick={() => confirmation.confirm({ title: `Cancel ${b.bookingNo}?`,
+              message: "The requester will be notified of the cancellation.", confirmLabel: "Cancel request",
+              destructive: true, action: () => void cancelBooking(cancellationReason.trim()) })}
           >
             {cancelling ? "Cancelling..." : "Cancel request"}
           </Button>

@@ -143,8 +143,8 @@ test("phone isolates individual employee notices and blocks draft orders", async
   await runs.click();
   await expect(driver).toHaveValue("Unsaved driver");
   await orders.click();
-  page.once("dialog", dialog => void dialog.accept());
   await page.getByRole("button", { name: "Discard changes" }).click();
+  await page.getByRole("dialog", { name: "Discard unsaved plan?" }).getByRole("button", { name: "Discard changes" }).click();
   await panel.getByLabel("Order type").selectOption("employee");
   await panel.getByLabel("Passenger", { exact: true }).selectOption("book-01/passenger:0");
   await panel.getByRole("button", { name: "Preview notice" }).click();

@@ -1,6 +1,8 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { usePathname } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { assertDemoTripAvailable, prepareDemoTrip, snapshotLegacyTrips } from "@/lib/demo-trip-assignment";
 import { canConfirmTransport } from "@/lib/operations-queue";
 import { applyDemoPlan, demoPlanningDay } from "@/lib/demo-planning";
@@ -68,6 +70,11 @@ const DATA_KEY = uatDemoEnabled ? "csrs-uat-data-v1" : "csrs-mvp-data";
 const ROLE_KEY = "csrs-role";
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
+  const path = usePathname();
+  const focusedBooking = path.match(/^\/admin\/bookings\/([0-9a-f-]{36})$/i)?.[1];
+  const omitBookings = path === "/admin/bookings" || path === "/admin/bookings/new"
+    || path === "/request" || path.startsWith("/request/");
+  const queryClient = useQueryClient();
   const supabase = useMemo(() => createClient(), []);
   const [data, setData] = useState<AppData>(seedData);
   const [role, setRoleState] = useState<Role>("requester");
@@ -79,7 +86,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const refresh = async () => {
     if (!supabase) return;
-    setData(await loadAppData(supabase));
+    setData(await loadAppData(supabase, { omitBookings, bookingId: focusedBooking }));
+    void queryClient.invalidateQueries({ queryKey: ["bookings"] });
   };
 
   useEffect(() => {
@@ -112,7 +120,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
         const [profile, appData] = await Promise.all([
           loadProfile(supabase),
-          loadAppData(supabase),
+          loadAppData(supabase, { omitBookings, bookingId: focusedBooking }),
         ]);
         if (active) {
           setUser(profile);
@@ -153,7 +161,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       active = false;
       listener.subscription.unsubscribe();
     };
-  }, [supabase]);
+  }, [supabase, omitBookings, focusedBooking]);
 
   useEffect(() => {
     if (!supabase && demoReady)

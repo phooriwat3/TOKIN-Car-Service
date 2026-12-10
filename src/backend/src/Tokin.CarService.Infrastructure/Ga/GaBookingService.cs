@@ -34,15 +34,46 @@ internal sealed class GaBookingService(IDbContextFactory<CarServiceDbContext> fa
             .Select(x => new GaBookingEmployee(x.Id, x.EmployeeId, x.FullName, x.Email, x.Department!.Name)).ToListAsync(cancellationToken);
     }
 
-    public async Task<GaBookingPage> ListAsync(Guid actor, int page, CancellationToken cancellationToken)
+    public async Task<GaBookingPage> ListAsync(Guid actor, GaBookingQuery filters, CancellationToken cancellationToken)
     {
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
         await AdminAsync(db, actor, cancellationToken);
         const int pageSize = 25;
         var query = db.TransportRequests.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(filters.Search))
+        {
+            var term = filters.Search.Trim();
+            const string searchCollation = "Latin1_General_100_CI_AS_SC";
+            query = query.Where(x => EF.Functions.Collate(x.BookingNumber, searchCollation).Contains(term)
+                || EF.Functions.Collate(x.RequesterName, searchCollation).Contains(term)
+                || EF.Functions.Collate(x.RequesterEmployeeId, searchCollation).Contains(term)
+                || EF.Functions.Collate(x.Destination, searchCollation).Contains(term)
+                || EF.Functions.Collate(x.PickupLocation, searchCollation).Contains(term));
+        }
+        if (filters.Status is { } status)
+        {
+            var matching = Enum.GetValues<TransportRequestStatus>().Where(x => WireName(x) == status).ToArray();
+            query = query.Where(x => matching.Contains(x.Status));
+        }
+        if (filters.RequestType is { } requestType)
+        {
+            var matching = Enum.GetValues<TransportRequestType>().Where(x => WireName(x) == requestType).ToArray();
+            query = query.Where(x => matching.Contains(x.RequestType));
+        }
+        if (filters.UsingDate is { } date) query = query.Where(x => x.UsingDate == date);
         var total = await query.CountAsync(cancellationToken);
-        var rows = await query.OrderByDescending(x => x.CreatedAtUtc).ThenByDescending(x => x.Id)
-            .Skip((page - 1) * pageSize).Take(pageSize)
+        var ordered = filters.Sort switch
+        {
+            "latest" => query.OrderByDescending(x => x.UsingDate).ThenByDescending(x => x.StartTime),
+            "earliest" => query.OrderBy(x => x.UsingDate).ThenBy(x => x.StartTime),
+            _ => query.OrderBy(x => x.Status == TransportRequestStatus.PendingOtVerification || x.Status == TransportRequestStatus.Approved ? 0 :
+                    x.Status == TransportRequestStatus.Assigned || x.Status == TransportRequestStatus.Scheduled || x.Status == TransportRequestStatus.InProgress ? 1 :
+                    x.Status == TransportRequestStatus.PendingApproval || x.Status == TransportRequestStatus.PendingRequesterConfirmation
+                    || x.Status == TransportRequestStatus.ChangesRequested ? 2 : 3)
+                .ThenBy(x => x.UsingDate).ThenBy(x => x.StartTime)
+        };
+        var rows = await ordered.ThenBy(x => x.Id)
+            .Skip((filters.Page - 1) * pageSize).Take(pageSize)
             .Select(x => new { x.Id, x.BookingNumber, x.Status, x.RequestType, x.RequesterName, x.UsingDate, x.StartTime,
                 x.EndTime, x.PickupLocation, x.Destination, x.PassengerCount, x.CreatedByName, x.OtVerificationStatus, x.OtVerificationMode, x.Origin }).ToListAsync(cancellationToken);
         return new GaBookingPage(rows.Select(x => new GaBookingItem(x.Id, x.BookingNumber, WireName(x.Status), WireName(x.RequestType),
@@ -51,7 +82,7 @@ internal sealed class GaBookingService(IDbContextFactory<CarServiceDbContext> fa
             x.PassengerCount, x.CreatedByName, (x.Status is TransportRequestStatus.Approved or TransportRequestStatus.Assigned)
                 && (x.RequestType == TransportRequestType.OutsideCompany || x.OtVerificationStatus == OtVerificationStatus.Verified
                     || (x.Origin == RequestOrigin.HrDirect && x.OtVerificationMode == OtVerificationMode.ManagerException
-                        && x.OtVerificationStatus == OtVerificationStatus.NotRequired)))).ToList(), page, pageSize, total);
+                        && x.OtVerificationStatus == OtVerificationStatus.NotRequired)))).ToList(), filters.Page, pageSize, total);
     }
 
     public async Task<GaBookingResult> CreateAsync(Guid actor, GaBookingCommand command, CancellationToken cancellationToken)

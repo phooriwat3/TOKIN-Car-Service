@@ -6,6 +6,7 @@ using Tokin.CarService.Application.PublicRequests;
 using Tokin.CarService.Domain.ReferenceData;
 using Tokin.CarService.Domain.Requests;
 using Tokin.CarService.Infrastructure.Persistence;
+using Tokin.CarService.Infrastructure.PublicRequests;
 using Tokin.CarService.Infrastructure.Workflow;
 using Xunit;
 
@@ -113,5 +114,49 @@ public sealed partial class PublicRequestSqlServerTests
         Assert.Equal("accepted", (await planning.OrdersAsync(actor, saved.ServiceDate, ct)).Single(x => x.Id == queued.Id).Status);
         Assert.Equal(1, await db.WorkflowOutbox.CountAsync(x => x.TransportRequestId == result.Id && x.EventType == "transport.order.employee", ct));
         Assert.Contains((await bookings.ListAsync(actor, 1, ct)).Items, x => x.Id == result.Id);
+        var tracking = services.GetRequiredService<EmployeeTripAccess>();
+        Assert.NotNull(await tracking.RecoverSummaryAsync(specialist, result.BookingNo, ct));
+        Assert.Null(await tracking.RecoverSummaryAsync(actor, result.BookingNo, ct));
+        Assert.Null(await tracking.RecoverSummaryAsync(inactive.Id, result.BookingNo, ct));
+        Assert.Null(await tracking.RecoverSummaryAsync(specialist, "UAT-MISSING", ct));
+        await VerifyBookingQueueVolumeAsync(bookings, db, actor, specialist, today.AddDays(35), ct);
+    }
+
+    private static async Task VerifyBookingQueueVolumeAsync(IGaBookingService bookings, CarServiceDbContext db,
+        Guid actor, Guid employee, DateOnly serviceDate, CancellationToken ct)
+    {
+        const int volume = 1200;
+        var department = await db.UserAccounts.Where(x => x.Id == employee).Select(x => x.DepartmentId).SingleAsync(ct)
+            ?? throw new InvalidOperationException("The synthetic employee must have a department.");
+        db.TransportRequests.AddRange(Enumerable.Range(1, volume).Select(i => new TransportRequest
+        {
+            Id = Guid.CreateVersion7(),
+            BookingNumber = $"UAT-QUEUE-{i:D4}",
+            RequesterAccountId = employee,
+            DepartmentId = department,
+            RequesterName = "UAT logistics employee",
+            RequesterEmail = "uat-logistics@example.invalid",
+            RequesterDepartmentName = "Logistics",
+            RequestType = TransportRequestType.OutsideCompany,
+            Status = i < 8 ? TransportRequestStatus.Approved : TransportRequestStatus.Completed,
+            UsingDate = serviceDate,
+            StartTime = new TimeOnly(8, 30),
+            EndTime = new TimeOnly(10, 0),
+            PickupLocation = "UAT main office",
+            Destination = "UAT distribution centre",
+            Purpose = "Synthetic queue volume check",
+            PassengerCount = 1
+        }));
+        await db.SaveChangesAsync(ct);
+        var filters = new GaBookingQuery(UsingDate: serviceDate, Search: "DISTRIBUTION", RequestType: "outside_company");
+        var first = await bookings.ListAsync(actor, filters, ct);
+        var last = await bookings.ListAsync(actor, filters with { Page = 48 }, ct);
+        Assert.Equal(volume, first.Total);
+        Assert.Equal(25, first.Items.Count);
+        Assert.Equal(25, last.Items.Count);
+        Assert.All(first.Items.Take(7), item => Assert.Equal("approved", item.Status));
+        Assert.Empty(first.Items.Select(item => item.Id).Intersect(last.Items.Select(item => item.Id)));
+        var exact = await bookings.ListAsync(actor, filters with { Search = "uat-queue-1200", Status = "completed" }, ct);
+        Assert.Equal("UAT-QUEUE-1200", Assert.Single(exact.Items).BookingNo);
     }
 }

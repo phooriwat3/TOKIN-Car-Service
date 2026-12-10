@@ -24,6 +24,7 @@ export interface BookingFilters {
 }
 
 export interface BookingQueueFacets {
+  departments?: string[];
   stages: {
     all: number;
     needs_review: number;

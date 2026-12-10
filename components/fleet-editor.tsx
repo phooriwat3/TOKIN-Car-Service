@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Button, Field, Input, Select } from "./ui";
+import { FormFeedback } from "./ga-feedback";
 import { ownershipLabels, plateKey, useFleet, vehicleTypes, type FleetVehicle, type PreviousVehicle, type VehicleInput } from "@/lib/use-fleet";
 import type { ServiceProvider } from "@/lib/types";
 
@@ -35,7 +36,7 @@ function EditorDialog({ title, children, onClose, onSave }: {
     <h2 className="mb-5 text-xl font-semibold">{title}</h2>
     <form onSubmit={submit} className="space-y-4">
       <fieldset disabled={busy} className="grid min-w-0 gap-4 sm:grid-cols-2">{children}</fieldset>
-      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      <FormFeedback error>{error}</FormFeedback>
       <div className="flex justify-end gap-2 border-t border-line pt-4">
         <Button type="button" variant="secondary" disabled={busy} onClick={onClose}>Cancel</Button>
         <Button type="submit" disabled={busy}>{busy ? "Saving…" : "Save"}</Button>

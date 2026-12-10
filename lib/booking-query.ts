@@ -1,7 +1,7 @@
 import { isOperationalStage, type OperationalStage } from "./operations-queue";
 import type { BookingStatus, RequestType } from "./types";
 
-const bookingStatuses: BookingStatus[] = [
+export const bookingStatuses: BookingStatus[] = [
   "draft",
   "pending_requester_confirmation",
   "pending_approval",
@@ -32,13 +32,13 @@ export interface BookingListQuery {
   otVerification: boolean;
 }
 function positiveInteger(value: string | null, fallback: number) {
-  const parsed = Number.parseInt(value ?? "", 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+  if (!value || !/^[1-9]\d{0,7}$/.test(value)) return fallback;
+  return Number(value);
 }
 
 export function safeBookingSearchTerm(value: string | null) {
   return (value ?? "")
-    .replace(/[%_,().]/g, " ")
+    .replace(/[%_,()."\\*]/g, " ")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 100);
@@ -54,7 +54,7 @@ export function parseBookingListQuery(searchParams: URLSearchParams): BookingLis
   const assignmentValue = searchParams.get("assignmentStatus");
 
   return {
-    page: positiveInteger(searchParams.get("page"), 1),
+    page: Math.min(10_000, positiveInteger(searchParams.get("page"), 1)),
     limit: Math.min(100, positiveInteger(searchParams.get("limit"), 25)),
     status: bookingStatuses.includes(statusValue as BookingStatus)
       ? (statusValue as BookingStatus)

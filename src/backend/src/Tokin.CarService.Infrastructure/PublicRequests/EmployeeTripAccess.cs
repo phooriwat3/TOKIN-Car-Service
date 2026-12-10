@@ -14,6 +14,24 @@ namespace Tokin.CarService.Infrastructure.PublicRequests;
 public sealed class EmployeeTripAccess(IDbContextFactory<CarServiceDbContext> factory,
     IDataProtectionProvider protection, TimeProvider clock)
 {
+    public async Task<object?> RecoverSummaryAsync(Guid actor, string bookingNo, CancellationToken ct)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+        var email = await db.UserAccounts.AsNoTracking().Where(x => x.Id == actor && x.IsActive)
+            .Select(x => x.Email).SingleOrDefaultAsync(ct);
+        if (string.IsNullOrWhiteSpace(email)) return null;
+        var row = await db.TransportRequests.AsNoTracking().Where(x => x.BookingNumber == bookingNo
+                && x.Status != TransportRequestStatus.Draft && x.RequesterEmail == email
+                && (x.RequesterAccountId == null || x.RequesterAccountId == actor))
+            .Select(x => new { x.BookingNumber, x.Status, x.RequestType, x.UsingDate, x.PickupLocation, x.Destination })
+            .SingleOrDefaultAsync(ct);
+        if (row is null) return null;
+        var overtime = row.RequestType == TransportRequestType.Overtime;
+        return new { requestNo = row.BookingNumber, status = JsonNamingPolicy.SnakeCaseLower.ConvertName(row.Status.ToString()),
+            requestType = JsonNamingPolicy.SnakeCaseLower.ConvertName(row.RequestType.ToString()), usingDate = row.UsingDate,
+            pickupLocation = overtime ? "" : row.PickupLocation, destination = overtime ? "" : row.Destination };
+    }
+
     internal sealed record Grant(Guid RequestId, Guid SourceId, string Source, string Subject, int Revision, DateTimeOffset Expires);
     internal static string Token(IDataProtectionProvider protection, string purpose, Grant grant) =>
         protection.CreateProtector("Tokin.CarService.EmployeeTrip.v1", purpose).Protect(JsonSerializer.Serialize(grant));

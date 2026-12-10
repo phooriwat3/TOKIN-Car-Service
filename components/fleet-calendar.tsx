@@ -25,7 +25,9 @@ type SqlTrip = Omit<ScheduleTrip, "status"> & {
   units: { vehicleId?: string | null; licensePlate: string; driverName: string }[];
 };
 
-export default function FleetCalendar({ sqlServer, initialDate }: { sqlServer: boolean; initialDate?: string }) {
+export default function FleetCalendar({ sqlServer, initialDate, initialRequest }: {
+  sqlServer: boolean; initialDate?: string; initialRequest?: string;
+}) {
   const { data } = useApp();
   const [viewMode, setViewMode] = useState<"gantt" | "week">("gantt");
   const [resource, setResource] = useState("vehicles");
@@ -61,6 +63,7 @@ export default function FleetCalendar({ sqlServer, initialDate }: { sqlServer: b
   const roster = sqlServer ? fleet.vehicles.map(v => ({ ...v, brand: "", model: "" })) : data.vehicles;
   const end = format(days[6], "yyyy-MM-dd");
   const weekBookings = bookings.filter((trip) => trip.usingDate >= start && trip.usingDate <= end);
+  const focusedTrip = weekBookings.find(trip => trip.id === initialRequest);
   const platesById = new Map(roster.map((vehicle) => [vehicle.id, vehicle.licensePlate]));
   function tripPlates(trip: ScheduleTrip) {
     const assignedPlate = platesById.get(trip.assignment?.vehicleId ?? "");
@@ -77,6 +80,11 @@ export default function FleetCalendar({ sqlServer, initialDate }: { sqlServer: b
 
   return (
     <div className="space-y-5">
+      {focusedTrip && <section aria-label="Selected request" className="flex flex-wrap items-center justify-between gap-3 border border-line bg-brand-50 p-3 text-sm">
+        <p><strong>{focusedTrip.bookingNo}</strong> · {focusedTrip.startTime} · {focusedTrip.destination}</p>
+        <Link className="min-h-10 content-center font-semibold text-brand-700 underline"
+          href={focusedTrip.href ?? `/admin/bookings/${focusedTrip.id}`}>Back to request</Link>
+      </section>}
       <PageHeader
         title="Schedule"
         description="View trips and resource availability."

@@ -97,7 +97,8 @@ app.Use(async (context, next) =>
     await next(context);
 });
 app.UseRateLimiter();
-app.UseWhen(context => context.Request.Path.StartsWithSegments("/api/v1/ga"),
+app.UseWhen(context => context.Request.Path.StartsWithSegments("/api/v1/ga")
+    || context.Request.Path == "/api/v1/employee/tracking-recovery",
     branch => branch.UseMiddleware<GaGatewayMiddleware>());
 
 app.MapGet("/api/health", () => Results.Ok(HealthResponse.Create()))

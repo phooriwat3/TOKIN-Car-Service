@@ -25,3 +25,9 @@ On Windows use the workspace’s hidden UAT launcher for a persistent local serv
 | Notifications and reporting | `/admin/notifications` and `/admin/reports`. | Mark a sample event read, reopen its booking, and compare assigned requests in Reports. Treat demo notification statuses as samples. |
 
 For the authenticated pass, follow the [local pilot runbook](LOCAL_AUTHENTICATED_GA_PILOT.md) with disposable data and a recording receiver. Include real sign-in, access denial across roles, expired and replayed links, scoped PDF access, failed delivery, and a two-user planning conflict.
+
+## Authenticated tracking recovery
+
+Apply the two GA queue and tracking recovery migrations to the disposable Supabase project. Both backend modes use its verified employee session and durable recovery rate limiter. In SQL Server mode the matching employee must also be active in the disposable SQL Server database. Set a locally generated server-only `TRACKING_RECOVERY_SECRET` of at least 32 characters.
+
+Use a verified owner account to recover a link for its own booking from Tracking. Open it, then try the same link in a signed-out window and as a different verified employee. Check the original account after 15 minutes. The recovered link shows status and the off-site itinerary when present. Existing assignment and PDF links retain their own permissions. Recovery issues the tracking link in the signed-in browser and does not send a notification.

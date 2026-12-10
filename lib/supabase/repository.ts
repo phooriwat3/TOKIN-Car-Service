@@ -163,12 +163,7 @@ export function mapBooking(row: any): Booking {
   };
 }
 
-export async function loadAppData(supabase: SupabaseClient): Promise<AppData> {
-  const [bookingsResult, vehiclesResult, driversResult, memoriesResult, assignedResources] = await Promise.all([
-    supabase
-      .from("bookings")
-      .select(
-        `
+const bookingDetailFields = `
       id,booking_no,requester_id,requester_name,requester_email,requester_employee_id,requester_department,
       status,request_type,approver_id,approver_name,approver_email,category,using_date,start_time,end_time,
       pickup_location,destination,purpose,num_passengers,meeting_point,with_staff,vehicle_type_pref,
@@ -185,9 +180,22 @@ export async function loadAppData(supabase: SupabaseClient): Promise<AppData> {
       vehicle_assignments(vehicle_id,driver_id,manual_transport_units,assigned_at,notes,driver_accepted),
       trip_logs(actual_time_out,actual_time_in,start_mileage,end_mileage,remarks),
       expenses(fuel_cost,toll_fee,parking_fee)
-    `,
-      )
-      .order("created_at", { ascending: false }),
+    `;
+
+export async function loadBooking(supabase: SupabaseClient, id: string) {
+  const { data, error } = await supabase.from("bookings").select(bookingDetailFields).eq("id", id).maybeSingle();
+  throwIfError(error);
+  return data ? mapBooking(data) : undefined;
+}
+
+export async function loadAppData(supabase: SupabaseClient, options: { omitBookings?: boolean; bookingId?: string } = {}): Promise<AppData> {
+  const focused = options.bookingId ? await loadBooking(supabase, options.bookingId) : undefined;
+  const list = supabase.from("bookings").select(bookingDetailFields).order("created_at", { ascending: false });
+  const bookings = options.omitBookings || (options.bookingId && !focused)
+    ? Promise.resolve({ data: [], error: null })
+    : focused ? list.eq("using_date", focused.usingDate).neq("id", focused.id) : list;
+  const [bookingsResult, vehiclesResult, driversResult, memoriesResult, assignedResources] = await Promise.all([
+    bookings,
     supabase.from("vehicles").select("id,license_plate,brand,model,vehicle_type,capacity,color,year,is_active,notes").order("license_plate"),
     supabase.from("drivers").select("id,user_id,employee_id,full_name,phone,license_number,license_expiry,is_active,notes").order("full_name"),
     supabase
@@ -203,7 +211,7 @@ export async function loadAppData(supabase: SupabaseClient): Promise<AppData> {
   throwIfError(assignedResources.error);
 
   return {
-    bookings: (bookingsResult.data ?? []).map(mapBooking),
+    bookings: [...(focused ? [focused] : []), ...(bookingsResult.data ?? []).map(mapBooking)],
     vehicles: [...(vehiclesResult.data ?? []), ...assignedResources.data.vehicles].map(
       (row: any): Vehicle => ({
         id: row.id,
@@ -285,8 +293,7 @@ export async function insertBooking(
     });
     throwIfError(error);
     if (!data) throw new Error("HR transport booking was not created.");
-    const refreshed = await loadAppData(supabase);
-    const created = refreshed.bookings.find((item) => item.id === data);
+    const created = await loadBooking(supabase, data);
     if (!created) throw new Error("Created HR transport booking was not found.");
     return created;
   }
@@ -371,8 +378,9 @@ export async function insertBooking(
     throwIfError(overtimeError);
   }
 
-  const refreshed = await loadAppData(supabase);
-  return refreshed.bookings.find((item) => item.id === data.id)!;
+  const created = await loadBooking(supabase, data.id);
+  if (!created) throw new Error("Created booking was not found.");
+  return created;
 }
 export async function persistAssignmentDraft(
   supabase: SupabaseClient,

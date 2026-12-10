@@ -7,11 +7,52 @@ import { ArrowLeft, ArrowRight, HelpCircle, Link2 } from "lucide-react";
 import { PublicFrame } from "@/components/public-request-form";
 import { Button, Field, Input } from "@/components/ui";
 import { resolveRequestTrackingLink } from "@/lib/request-tracking";
+import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 
 export default function PublicTrackRequest() {
   const router = useRouter();
   const [secureLink, setSecureLink] = useState("");
   const [error, setError] = useState("");
+  const [booking, setBooking] = useState("");
+  const [recoveryError, setRecoveryError] = useState("");
+  const [signInNeeded, setSignInNeeded] = useState(false);
+  const [recovering, setRecovering] = useState(false);
+
+  const recover = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (recovering) return;
+    const form = new FormData(event.currentTarget);
+    setRecovering(true);
+    setRecoveryError("");
+    try {
+      if (!isSupabaseConfigured) {
+        setRecoveryError("Recovery is available with a verified employee account.");
+        return;
+      }
+      if (signInNeeded) {
+        const client = createClient();
+        const { error: signInError } = await client!.auth.signInWithPassword({
+          email: String(form.get("email") ?? "").trim(), password: String(form.get("password") ?? ""),
+        });
+        if (signInError) {
+          setRecoveryError("The employee account could not be verified. Check your sign-in details.");
+          return;
+        }
+        setSignInNeeded(false);
+      }
+      const response = await fetch("/api/transport/requests/tracking-recovery", {
+        method: "POST", headers: { "Content-Type": "text/plain" }, body: booking,
+      });
+      const result = await response.json();
+      if (response.status === 401) setSignInNeeded(true);
+      if (!response.ok) { setRecoveryError(result.error); return; }
+      if (typeof result.href === "string" && result.href.startsWith("/request/track?recovered=")) router.replace(result.href);
+    } catch {
+      setRecoveryError("Tracking recovery is unavailable. Try again or contact GA.");
+    } finally {
+      setRecovering(false);
+    }
+  };
 
   const openRequest = (event: React.FormEvent) => {
     event.preventDefault();
@@ -70,7 +111,7 @@ export default function PublicTrackRequest() {
             <div>
               <h2 className="text-sm font-bold text-ink">Cannot find your link?</h2>
               <p className="mt-1 text-sm leading-5 text-gray-600">
-                Search Teams for your request number. If the link has expired, share the request number with GA and keep the secure link private.
+                Recover a 15-minute tracking link with your request number and verified employee account.
               </p>
               <Link href="/request/help?from=%2Frequest%2Ftrack" className="mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-brand-700 hover:underline">
                 Get booking help
@@ -78,6 +119,21 @@ export default function PublicTrackRequest() {
             </div>
           </aside>
         </div>
+        <section id="recover" aria-labelledby="recovery-title" className="mt-5 scroll-mt-20 border border-line p-4 sm:p-5">
+          <h2 id="recovery-title" className="text-lg font-bold text-ink">Recover tracking link</h2>
+          <form onSubmit={recover} className="mt-3 max-w-xl space-y-3">
+            <Field label="Request number">
+              <Input value={booking} onChange={event => setBooking(event.target.value)}
+                required minLength={3} maxLength={64} autoComplete="off" />
+            </Field>
+            {signInNeeded && <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Employee account email"><Input autoComplete="username" type="email" name="email" required /></Field>
+              <Field label="Password"><Input autoComplete="current-password" type="password" name="password" required /></Field>
+            </div>}
+            {recoveryError && <p role="alert" className="text-sm text-danger">{recoveryError}</p>}
+            <Button type="submit" disabled={recovering}>{recovering ? "Checking…" : signInNeeded ? "Sign in and recover" : "Recover link"}</Button>
+          </form>
+        </section>
       </div>
     </PublicFrame>
   );

@@ -15,6 +15,14 @@ export function extractManageToken(input: string): string | null {
 }
 
 export function resolveRequestTrackingLink(input: string): string | null {
+  try {
+    const url = new URL(input.trim(), "https://transport.local");
+    const recovered = url.searchParams.get("recovered");
+    if (url.pathname === "/request/track" && recovered && /^[\w-]{1,512}\.[\w-]{43}$/.test(recovered))
+      return `/request/track?recovered=${encodeURIComponent(recovered)}`;
+  } catch {
+    // Non-URL input can still contain a direct legacy token.
+  }
   const token = extractManageToken(input);
   if (!token) return null;
 
