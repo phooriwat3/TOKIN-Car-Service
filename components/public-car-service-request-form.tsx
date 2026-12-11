@@ -105,7 +105,7 @@ export function PublicCarServiceRequestForm(
           />
           <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
             <div>
-              <CompanyUserField inputId="company-email" invalid={props.errorField === "company-email"} requireEmployeeNumber
+              <CompanyUserField inputId="company-email" invalid={props.errorField === "company-email"}
                 label="Company email" required value={props.requesterEmail} sqlServerMode={props.sqlServerMode}
                 onChange={(value) => props.onRequesterChange("email", value)} onSelectUser={props.onDirectorySelect}
                 describedBy="company-email-help" />
@@ -127,6 +127,9 @@ export function PublicCarServiceRequestForm(
             <Field label="Employee number">
               <Input
                 id="employee-number"
+                inputMode="numeric"
+                maxLength={7}
+                pattern="[0-9]{7}"
                 aria-invalid={props.errorField === "employee-number" || undefined}
                 required
                 className={

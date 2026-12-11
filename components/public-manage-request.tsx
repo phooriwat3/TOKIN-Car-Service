@@ -507,6 +507,7 @@ export default function PublicManageRequest({
                   </div>
                   <div className="grid gap-4 px-5 py-5 sm:grid-cols-2 sm:px-6">
                     <CompanyUserField
+                      searchMode="nameOrEmail"
                       inputId="manage-employee-search"
                       label="Employee name"
                       required
@@ -523,10 +524,6 @@ export default function PublicManageRequest({
                         updateEmployee(0, "employeeEmail", person.mail);
                         if (person.department)
                           updateRequester("department", person.department);
-                        if (person.employeeId) {
-                          updateRequester("employeeId", person.employeeId);
-                          updateEmployee(0, "employeeId", person.employeeId);
-                        }
                       }}
                     />
                     <Field label="Employee number">
@@ -815,6 +812,7 @@ export default function PublicManageRequest({
                       </Select>
                     </Field>
                     <CompanyUserField
+                      searchMode="nameOrEmail"
                       label="Employee name"
                       required
                       disabled={disabled}
@@ -825,8 +823,6 @@ export default function PublicManageRequest({
                         updateRequester("name", person.displayName);
                         if (person.department)
                           updateRequester("department", person.department);
-                        if (person.employeeId)
-                          updateRequester("employeeId", person.employeeId);
                       }}
                     />
                     <Field label="Company email">
@@ -845,6 +841,7 @@ export default function PublicManageRequest({
                     <h2 className="mb-4 font-bold">Approver</h2>
                     <div className="grid gap-4 sm:grid-cols-2">
                       <CompanyUserField
+                        searchMode="nameOrEmail"
                         label="Approver name"
                         required
                         disabled={disabled}

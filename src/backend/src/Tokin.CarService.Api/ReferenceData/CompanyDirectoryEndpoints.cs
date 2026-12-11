@@ -4,8 +4,8 @@ using System.Text.Json;
 
 namespace Tokin.CarService.Api.ReferenceData;
 
-public sealed record DirectoryQuery(string? Query);
-public sealed record DirectoryUser(string DisplayName, string Mail, string Department, string JobTitle, string EmployeeId);
+public sealed record DirectoryQuery(string? Query, int Page = 1, string SearchBy = "email");
+public sealed record DirectoryUser(string DisplayName, string Mail, string Department, string JobTitle);
 public sealed class CompanyDirectoryTransport(HttpClient client)
 {
     public HttpClient Client { get; } = client;
@@ -24,7 +24,7 @@ public static class CompanyDirectoryEndpoints
     {
         context.Response.Headers.CacheControl = "no-store";
         var query = body.Query?.Trim() ?? "";
-        if (query.Length is < 3 or > 100) return Results.BadRequest(new { error = "Enter 3 to 100 characters." });
+        if (query.Length is < 1 or > 100 || body.Page is < 1 or > 20 || body.SearchBy is not ("email" or "displayName")) return Results.BadRequest(new { error = "Invalid search." });
         var tenant = config["AZURE_TENANT_ID"];
         var client = config["AZURE_CLIENT_ID"];
         var secret = config["AZURE_CLIENT_SECRET"];
@@ -42,21 +42,20 @@ public static class CompanyDirectoryEndpoints
             if (!tokenResponse.IsSuccessStatusCode) return Unavailable();
             using var tokenJson = await JsonDocument.ParseAsync(await tokenResponse.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
             if (!tokenJson.RootElement.TryGetProperty("access_token", out var token) || token.ValueKind != JsonValueKind.String) return Unavailable();
-            using var request = new HttpRequestMessage(HttpMethod.Post, uri) { Content = JsonContent.Create(new { query }) };
+            using var request = new HttpRequestMessage(HttpMethod.Post, uri) { Content = JsonContent.Create(new { query, page = body.Page, pageSize = 10, searchBy = body.SearchBy }) };
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.GetString());
             using var response = await transport.Client.SendAsync(request, ct);
             if (!response.IsSuccessStatusCode) return Unavailable();
             using var data = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
             var root = data.RootElement;
-            var entries = root.ValueKind == JsonValueKind.Array ? root : root.ValueKind == JsonValueKind.Object && root.TryGetProperty("users", out var users) ? users : default;
-            if (entries.ValueKind != JsonValueKind.Array) return Unavailable();
+            var entries = root.ValueKind == JsonValueKind.Object && root.TryGetProperty("users", out var users) ? users : default;
+            if (entries.ValueKind != JsonValueKind.Array || entries.GetArrayLength() > 10 || !root.TryGetProperty("hasMore", out var hasMore) || hasMore.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) return Unavailable();
             var domains = (config["COMPANY_EMAIL_DOMAINS"] ?? "yageo.com").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var result = entries.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Object).Select(x => new DirectoryUser(
-                Text(x, "displayName"), Text(x, "mail").ToLowerInvariant(), Text(x, "department"), Text(x, "jobTitle"),
-                EmployeeNumber(new[] { Text(x, "employeeId"), Text(x, "employeeID"), Text(x, "employee_id") }.FirstOrDefault(x => x.Length > 0) ?? "")))
-                .Where(x => x.DisplayName.Length > 0 && x.Mail.LastIndexOf('@') > 0 && domains.Contains(x.Mail[(x.Mail.LastIndexOf('@') + 1)..]))
-                .Take(8).ToArray();
-            return Results.Ok(new { users = result });
+                Text(x, "displayName"), Text(x, "mail").ToLowerInvariant(), Text(x, "department"), Text(x, "jobTitle")))
+                .Where(x => x.DisplayName.Length > 0 && (body.SearchBy == "email" ? x.Mail : x.DisplayName).StartsWith(query, StringComparison.OrdinalIgnoreCase) && x.Mail.LastIndexOf('@') > 0 && domains.Contains(x.Mail[(x.Mail.LastIndexOf('@') + 1)..]))
+                .DistinctBy(x => x.Mail, StringComparer.OrdinalIgnoreCase).ToArray();
+            return Results.Ok(new { users = result, hasMore = hasMore.GetBoolean() && body.Page < 20 });
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException)
         {
@@ -65,6 +64,5 @@ public static class CompanyDirectoryEndpoints
     }
 
     private static string Text(JsonElement element, string name) => element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString()?.Trim() ?? "" : "";
-    private static string EmployeeNumber(string value) => value.Length >= 7 && value[^7..].All(char.IsAsciiDigit) ? value[^7..] : "";
     private static IResult Unavailable() => Results.Json(new { error = "Company directory is unavailable." }, statusCode: 503);
 }

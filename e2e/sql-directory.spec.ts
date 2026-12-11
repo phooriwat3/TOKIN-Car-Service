@@ -10,7 +10,7 @@ test('SQL booking uses directory email and department-authorized approver refere
     const approver = String(query).includes('approver');
     await route.fulfill({ json: { users: [approver
       ? { displayName: 'Test Approver', mail: 'approver@yageo.com', department: 'IT', jobTitle: 'Manager' }
-      : { displayName: 'Test Employee', mail: 'employee@yageo.com', department: 'IT', employeeId: '2345678', jobTitle: '' }] } });
+      : { displayName: 'Test Employee', mail: 'employee@yageo.com', department: 'IT', employeeId: '2345678', jobTitle: '' }], hasMore: false } });
   });
   await page.route('**/api/transport/reference/approver-resolve', async route => {
     expect(route.request().postDataJSON()).toEqual({ department: 'IT', email: 'approver@yageo.com' });
@@ -20,9 +20,10 @@ test('SQL booking uses directory email and department-authorized approver refere
   await page.goto('/request/car-service');
   await expect(page.getByLabel('Employee name', { exact: true })).toHaveCount(0);
   await expect(page.getByLabel('Approver name', { exact: true })).toHaveCount(0);
+  await page.locator('#employee-number').fill('0012345');
   await page.getByLabel('Company email', { exact: true }).fill('employee');
   await page.getByRole('option', { name: /Test Employee/ }).click();
-  await expect(page.locator('#employee-number')).toHaveValue('2345678');
+  await expect(page.locator('#employee-number')).toHaveValue('0012345');
   await expect(page.locator('#department')).toHaveValue('IT');
   await page.getByLabel('Approver email', { exact: true }).fill('approver');
   await page.getByRole('option', { name: /Test Approver/ }).click();
@@ -34,5 +35,6 @@ test('SQL booking uses directory email and department-authorized approver refere
   await page.locator('#purpose').fill('Supplier visit');
   await page.getByRole('button', { name: 'Review request' }).click();
   await expect(page.getByRole('region', { name: 'Review and submit' })).toContainText('Test Employee');
+  await expect(page.getByRole('region', { name: 'Review and submit' })).toContainText('0012345');
   await expect(page.getByRole('region', { name: 'Review and submit' })).toContainText('Test Approver');
 });

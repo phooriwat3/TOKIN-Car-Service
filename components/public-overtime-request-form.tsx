@@ -106,7 +106,6 @@ export function PublicOvertimeRequestForm(
           <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
             <div>
               <CompanyUserField
-                requireEmployeeNumber
                 sqlServerMode={props.sqlServerMode}
                 inputId="company-email"
                 invalid={props.errorField === "company-email"}
@@ -135,8 +134,9 @@ export function PublicOvertimeRequestForm(
                 id="employee-number"
                 aria-invalid={props.errorField === "employee-number" || undefined}
                 required
-                maxLength={9}
-                pattern="(?:[0-9]{7}|\S{9})"
+                inputMode="numeric"
+                maxLength={7}
+                pattern="[0-9]{7}"
                 className={
                   props.errorField === "employee-number"
                     ? "border-danger ring-2 ring-danger/20"

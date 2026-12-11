@@ -1,5 +1,6 @@
 import PublicRequestForm from "@/components/public-request-form";
 import { getBangkokDateString } from "@/lib/date-format";
+import { sqlServerBackendEnabled } from "@/lib/sqlserver-backend";
 
 export const dynamic = "force-dynamic";
 
@@ -9,5 +10,5 @@ export const metadata = {
 };
 
 export default function OvertimeRequestPage() {
-  return <PublicRequestForm initialType="overtime" initialDate={getBangkokDateString()} />;
+  return <PublicRequestForm initialType="overtime" initialDate={getBangkokDateString()} directorySqlServerMode={sqlServerBackendEnabled()} />;
 }

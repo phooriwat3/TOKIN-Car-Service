@@ -1,7 +1,7 @@
 type Environment = { get(name: string): string | undefined };
 
 // The configured endpoint is a server-side secret. Never include it in errors or logs.
-export async function searchWithOAuth(environment: Environment, query: string, send: typeof fetch = fetch): Promise<unknown> {
+export async function searchWithOAuth(environment: Environment, query: string, send: typeof fetch = fetch, page = 1, pageSize = 10, searchBy: 'email' | 'displayName' = 'email'): Promise<unknown> {
   const tenant = environment.get('AZURE_TENANT_ID')?.trim() ?? '';
   const client = environment.get('AZURE_CLIENT_ID')?.trim() ?? '';
   const secret = environment.get('AZURE_CLIENT_SECRET') ?? '';
@@ -22,7 +22,7 @@ export async function searchWithOAuth(environment: Environment, query: string, s
   if (typeof token.access_token !== 'string' || !token.access_token) throw new Error('Directory authentication unavailable');
   const response = await send(url, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token.access_token}` },
-    body: JSON.stringify({ query }),
+    body: JSON.stringify({ query, page, pageSize, searchBy }),
   });
   if (!response.ok) throw new Error('Directory service unavailable');
   return await response.json();

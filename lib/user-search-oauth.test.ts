@@ -24,12 +24,18 @@ describe('directory OAuth', () => {
     expect(await searchWithOAuth(env, 'test', send)).toEqual({ users: [{ mail: 'test@example.test' }] });
     expect(send.mock.calls[0][1].body.get('grant_type')).toBe('client_credentials');
     expect(send.mock.calls[1][1].headers.Authorization).toBe('Bearer test-token');
-    expect(send.mock.calls[1][1].body).toBe('{"query":"test"}');
+    expect(send.mock.calls[1][1].body).toBe('{"query":"test","page":1,"pageSize":10,"searchBy":"email"}');
   });
   it('does not call an untrusted endpoint or follow redirects', async () => {
     const send = vi.fn();
     await expect(searchWithOAuth({ get: name => name === 'POWER_AUTOMATE_USER_SEARCH_FLOW_URL' ? 'https://evil.example/' : values[name] }, 'test', send)).rejects.toThrow();
     expect(send).not.toHaveBeenCalled();
+  });
+  it('passes the display-name mode and bounded page to the authenticated flow', async () => {
+    const send = vi.fn().mockResolvedValueOnce(Response.json({ access_token: 'test-token' }))
+      .mockResolvedValueOnce(Response.json({ users: [], hasMore: false }));
+    await searchWithOAuth(env, 'test', send, 2, 10, 'displayName');
+    expect(JSON.parse(send.mock.calls[1][1].body)).toEqual({ query: 'test', page: 2, pageSize: 10, searchBy: 'displayName' });
   });
   it('switches to the verified endpoint only when explicitly selected', async () => {
     const send = vi.fn().mockResolvedValueOnce(Response.json({ access_token: 'test-token' })).mockResolvedValueOnce(Response.json({ users: [] }));

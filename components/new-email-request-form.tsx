@@ -539,6 +539,7 @@ export default function NewEmailRequestForm() {
                   </div>
                   <div className="grid gap-3 sm:grid-cols-3">
                     <CompanyUserField
+                      searchMode="nameOrEmail"
                       label="Employee name"
                       required
                       value={employee.employeeName}
@@ -553,12 +554,6 @@ export default function NewEmailRequestForm() {
                           person.displayName,
                         );
                         updateEmployee(index, "employeeEmail", person.mail);
-                        if (person.employeeId)
-                          updateEmployee(
-                            index,
-                            "employeeId",
-                            person.employeeId,
-                          );
                       }}
                     />
                     <Field label="Employee email">

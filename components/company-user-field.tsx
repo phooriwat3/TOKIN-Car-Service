@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Field, Input } from './ui';
 import { Loader2 } from 'lucide-react';
-import { compareCompanyUsersBySearch } from '@/lib/company-search';
 import { departmentCode } from '@/lib/department-code';
 
 export type CompanyUser = {
@@ -12,7 +11,6 @@ export type CompanyUser = {
   mail: string;
   department: string;
   jobTitle: string;
-  employeeId?: string;
 };
 
 export function CompanyUserField({
@@ -27,7 +25,7 @@ export function CompanyUserField({
   required = false,
   disabled = false,
   sqlServerMode = false,
-  requireEmployeeNumber = false,
+  searchMode = 'email',
 }: {
   label: React.ReactNode;
   inputId?: string;
@@ -40,16 +38,18 @@ export function CompanyUserField({
   required?: boolean;
   disabled?: boolean;
   sqlServerMode?: boolean;
-  requireEmployeeNumber?: boolean;
+  searchMode?: 'email' | 'nameOrEmail';
 }) {
   const [results, setResults] = useState<CompanyUser[]>([]);
   const [searching, setSearching] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const blurTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const selectedUserNameRef = useRef<string | null>(null);
-  const searchCacheRef = useRef(new Map<string, CompanyUser[]>());
+  const loadingNextPageRef = useRef(false);
   const [coords, setCoords] = useState({ top: 0, left: 0, width: 0 });
 
   useEffect(() => {
@@ -75,8 +75,10 @@ export function CompanyUserField({
   }, [showDropdown]);
 
   useEffect(() => {
-    if (!showDropdown || disabled || value.trim().length < 3) {
+    if (!showDropdown || disabled || value.trim().length < 1) {
+      loadingNextPageRef.current = false;
       setResults([]);
+      setHasMore(false);
       setSearching(false);
       return;
     }
@@ -89,59 +91,52 @@ export function CompanyUserField({
 
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
-      const cacheKey = value.trim().toLowerCase();
-      const cached = searchCacheRef.current.get(cacheKey);
-      if (cached) {
-        setResults(cached);
-        setShowDropdown(cached.length > 0);
-        return;
-      }
       const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
       const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
       if (!sqlServerMode && (!supabaseUrl || !publishableKey)) return;
       setSearching(true);
       try {
-        const response = await fetch(sqlServerMode ? '/api/transport/reference/company-users' : `${supabaseUrl}/functions/v1/search-company-users`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(sqlServerMode ? {} : { apikey: publishableKey! }),
-          },
-          body: JSON.stringify({ query: value.trim() }),
-          signal: controller.signal,
-        });
-        const result = await response.json();
-        if (response.ok && Array.isArray(result.users)) {
-          const queryStr = value.trim().toLowerCase();
-          const eligible = requireEmployeeNumber
-            ? result.users.filter((person: CompanyUser) => /^\d{7}$/.test(person.employeeId ?? ''))
-            : result.users;
-          const sorted = [...eligible].sort((a, b) =>
-            compareCompanyUsersBySearch(a, b, queryStr),
-          );
-          searchCacheRef.current.set(cacheKey, sorted);
-          setResults(sorted);
-          setShowDropdown(sorted.length > 0);
+        const modes = searchMode === 'nameOrEmail' ? ['displayName', 'email'] : ['email'];
+        const responses = await Promise.all(modes.map(async searchBy => {
+          const response = await fetch(sqlServerMode ? '/api/transport/reference/company-users' : `${supabaseUrl}/functions/v1/search-company-users`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...(sqlServerMode ? {} : { apikey: publishableKey! }) },
+            body: JSON.stringify({ query: value.trim(), page, searchBy }),
+            signal: controller.signal,
+          });
+          return { response, result: await response.json(), searchBy };
+        }));
+        if (controller.signal.aborted) return;
+        if (responses.every(({response, result}) => response.ok && Array.isArray(result.users) && typeof result.hasMore === 'boolean')) {
+          const matches: CompanyUser[] = responses.flatMap(({result, searchBy}) => result.users.filter((person: CompanyUser) => typeof person.mail === 'string' && typeof person.displayName === 'string' && (searchBy === 'email' ? person.mail : person.displayName).toLowerCase().startsWith(value.trim().toLowerCase())));
+          setResults(previous => {
+            const combined = page === 1 ? matches : [...previous, ...matches];
+            return combined.filter((person, index) => combined.findIndex(other => other.mail.toLowerCase() === person.mail.toLowerCase()) === index);
+          });
+          setHasMore(responses.some(({result}) => result.hasMore));
         } else {
-          setResults([]);
-          setShowDropdown(false);
+          if (page === 1) setResults([]);
+          setHasMore(false);
         }
       } catch {
         if (!controller.signal.aborted) {
-          setResults([]);
-          setShowDropdown(false);
+          if (page === 1) setResults([]);
+          setHasMore(false);
         }
       } finally {
-        setSearching(false);
+        if (!controller.signal.aborted) {
+          loadingNextPageRef.current = false;
+          setSearching(false);
+        }
       }
-    }, 120);
+    }, page === 1 ? 250 : 0);
 
     return () => {
       window.clearTimeout(timer);
       controller.abort();
       setSearching(false);
     };
-  }, [value, disabled, showDropdown, sqlServerMode, requireEmployeeNumber]);
+  }, [value, disabled, showDropdown, sqlServerMode, page, searchMode]);
 
 
   useEffect(() => {
@@ -166,7 +161,7 @@ export function CompanyUserField({
         aria-invalid={invalid || undefined}
         role="combobox"
         aria-autocomplete="list"
-        aria-expanded={showDropdown && results.length > 0}
+        aria-expanded={showDropdown && (results.length > 0 || hasMore)}
         aria-controls={inputId ? `${inputId}-results` : undefined}
         aria-describedby={describedBy}
         required={required}
@@ -176,13 +171,17 @@ export function CompanyUserField({
         onChange={(e) => {
           if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
           selectedUserNameRef.current = null; // Clear lock when user types
+          loadingNextPageRef.current = false;
+          setPage(1);
+          setResults([]);
+          setHasMore(false);
           onChange(e.target.value);
           setShowDropdown(true);
         }}
         onFocus={() => {
           if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
           selectedUserNameRef.current = null; // Clear lock when user focuses to search again
-          if (value.trim().length >= 3) {
+          if (value.trim().length >= 1) {
             setShowDropdown(true);
           }
         }}
@@ -205,7 +204,7 @@ export function CompanyUserField({
     <div ref={containerRef} className="relative">
       {label ? <Field label={label}>{inputContent}</Field> : inputContent}
 
-      {showDropdown && results.length > 0 && coords.width > 0 && typeof document !== 'undefined' && createPortal(
+      {showDropdown && (results.length > 0 || hasMore) && coords.width > 0 && typeof document !== 'undefined' && createPortal(
         <div
           ref={dropdownRef}
           id={inputId ? `${inputId}-results` : undefined}
@@ -217,7 +216,14 @@ export function CompanyUserField({
             left: `${coords.left}px`,
             minWidth: `${coords.width}px`,
           }}
-          className="z-[9999] w-max max-h-60 max-w-[calc(100vw-2rem)] sm:max-w-[480px] overflow-y-auto rounded-lg border border-line bg-white shadow-modal animate-fade-in"
+          onScroll={(event) => {
+            const node = event.currentTarget;
+            if (hasMore && !searching && !loadingNextPageRef.current && node.scrollTop + node.clientHeight >= node.scrollHeight - 32) {
+              loadingNextPageRef.current = true;
+              setPage(current => current + 1);
+            }
+          }}
+          className="z-[9999] w-max max-h-[322px] max-w-[calc(100vw-2rem)] sm:max-w-[480px] overflow-y-auto rounded-lg border border-line bg-white shadow-modal animate-fade-in"
         >
           {results.map((person) => (
             <button
@@ -226,13 +232,13 @@ export function CompanyUserField({
               aria-selected="false"
               key={person.mail}
               onClick={() => {
-                selectedUserNameRef.current = person.mail.trim();
+                selectedUserNameRef.current = searchMode === 'email' ? person.mail.trim() : person.displayName.trim();
                 onSelectUser(person);
                 setShowDropdown(false);
                 setResults([]);
                 setSearching(false);
               }}
-              className="block w-full border-b border-line px-4 py-3 text-left last:border-0 hover:bg-brand-light transition"
+              className="block h-16 w-full border-b border-line px-4 py-2 text-left last:border-0 hover:bg-brand-light transition"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm font-bold text-ink truncate">{person.displayName}</span>
@@ -247,6 +253,16 @@ export function CompanyUserField({
               </span>
             </button>
           ))}
+          {hasMore && (
+            <button type="button" disabled={searching} onMouseDown={event => event.preventDefault()} onClick={() => {
+              if (!loadingNextPageRef.current) {
+                loadingNextPageRef.current = true;
+                setPage(current => current + 1);
+              }
+            }} className="block w-full px-4 py-2 text-left text-sm font-semibold text-brand hover:bg-brand-light disabled:opacity-50">
+              {searching ? 'Loading…' : 'Load more results'}
+            </button>
+          )}
         </div>,
         document.body
       )}

@@ -67,10 +67,12 @@ export default function PublicRequestForm({
   initialType,
   initialDate,
   sqlServerMode = false,
+  directorySqlServerMode = false,
 }: {
   initialType?: RequestType;
   initialDate: string;
   sqlServerMode?: boolean;
+  directorySqlServerMode?: boolean;
 }) {
   const [minimumDate, setMinimumDate] = useState(initialDate);
   const [requestType, setRequestType] = useState<RequestType | null>(
@@ -587,7 +589,7 @@ export default function PublicRequestForm({
         >
           {requestType === "overtime" ? (
             <PublicOvertimeRequestForm
-              sqlServerMode={sqlServerMode}
+              sqlServerMode={sqlServerMode || directorySqlServerMode}
               requesterName={requesterName}
               requesterEmail={requesterEmail}
               employeeId={employeeId}
@@ -607,7 +609,6 @@ export default function PublicRequestForm({
                 } else if (field === "email") {
                   setRequesterEmail(value);
                   setRequesterName("");
-                  setEmployeeId("");
                   setDepartment("");
                   setDirectorySelected(false);
                 }
@@ -621,7 +622,6 @@ export default function PublicRequestForm({
               onDirectorySelect={(person) => {
                 setRequesterName(person.displayName);
                 setRequesterEmail(person.mail);
-                setEmployeeId(person.employeeId ?? "");
                 setDepartment(departmentCode(person.department));
                 setDirectorySelected(true);
               }}
@@ -668,7 +668,6 @@ export default function PublicRequestForm({
                 } else if (field === "email") {
                   setRequesterEmail(value);
                   setRequesterName("");
-                  setEmployeeId("");
                   setDepartment("");
                   setDirectorySelected(false);
                 }
@@ -684,7 +683,6 @@ export default function PublicRequestForm({
                 setApproverReference("");
                 setRequesterName(person.displayName);
                 setRequesterEmail(person.mail);
-                setEmployeeId(person.employeeId ?? "");
                 setDepartment(departmentCode(person.department));
                 setDirectorySelected(true);
               }}

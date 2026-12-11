@@ -3,6 +3,39 @@ import { getBangkokDateString } from "../lib/date-format";
 
 const usingHostedTarget = Boolean(process.env.BASE_URL);
 
+test('email autocomplete uses one-character prefixes and loads distinct pages', async ({ page }) => {
+  test.skip(usingHostedTarget || (!process.env.E2E_DIRECTORY_FIXTURES && !process.env.E2E_SQL_MODE), 'Requires an isolated directory fixture.');
+  const requests: { query: string; page: number }[] = [];
+  const pattern = process.env.E2E_SQL_MODE ? '**/api/transport/reference/company-users' : 'https://directory.example.test/functions/v1/search-company-users';
+  await page.route(pattern, async route => {
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST, OPTIONS' };
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 200, headers });
+    const input = route.request().postDataJSON();
+    requests.push(input);
+    const prefix = String(input.query).toLowerCase();
+    const users = Array.from({ length: 10 }, (_, i) => ({ displayName: `Person ${input.page}-${i}`, mail: `${prefix}${input.page}${i}@yageo.com`, department: 'IT', jobTitle: '' }));
+    return route.fulfill({ headers, json: { users, hasMore: input.page === 1 } });
+  });
+  for (const route of ['/request/car-service', '/request/overtime']) {
+    await page.goto(route);
+    await page.locator('#employee-number').fill('0012345');
+    for (const selector of ['#company-email', '#approver-email']) {
+      const field = page.locator(selector);
+      if (!(await field.count())) continue;
+      await field.fill('A');
+      const list = page.getByRole('listbox', { name: 'Company directory results' });
+      await expect(list.getByRole('option')).toHaveCount(10);
+      expect(await list.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+      await list.evaluate(el => { el.scrollTop = el.scrollHeight; el.dispatchEvent(new Event('scroll')); });
+      await expect(list.getByRole('option')).toHaveCount(20);
+      await list.getByRole('option').first().click();
+      await expect(page.locator('#employee-number')).toHaveValue('0012345');
+    }
+  }
+  expect(requests.some(r => r.query === 'A' && r.page === 1)).toBe(true);
+  expect(requests.some(r => r.query === 'A' && r.page === 2)).toBe(true);
+});
+
 async function mockDirectory(page: Page) {
   await page.route("https://directory.example.test/functions/v1/search-company-users", async route => {
     const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "POST, OPTIONS" };
@@ -11,13 +44,14 @@ async function mockDirectory(page: Page) {
     const approver = String(query).includes("approver");
     return route.fulfill({ status: 200, headers, json: { users: [approver
       ? { displayName: "Test Approver", mail: "test-approver@yageo.com", department: "IT", jobTitle: "Manager" }
-      : { displayName: "Test Employee", mail: "test-requester@yageo.com", department: "IT", employeeId: "2345678", jobTitle: "" }] } });
+      : { displayName: "Test Employee", mail: "test-requester@yageo.com", department: "IT", employeeId: "2345678", jobTitle: "" }], hasMore: false } });
   });
 }
 async function selectDirectory(page: Page, approver = true) {
+  await page.locator("#employee-number").fill("0012345");
   await page.locator("#company-email").fill("test-requester");
   await page.getByRole("option", { name: /Test Employee/ }).click();
-  await expect(page.locator("#employee-number")).toHaveValue("2345678");
+  await expect(page.locator("#employee-number")).toHaveValue("0012345");
   await expect(page.locator("#department")).toHaveValue("IT");
   if (approver) {
     await page.locator("#approver-email").fill("test-approver");
