@@ -105,29 +105,10 @@ export function PublicCarServiceRequestForm(
           />
           <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
             <div>
-              {props.sqlServerMode ? (
-                <Field label="Company email">
-                  <Input
-                    id="company-email"
-                    aria-invalid={props.errorField === "company-email" || undefined}
-                    type="email"
-                    required
-                    value={props.requesterEmail}
-                    onChange={(event) => props.onRequesterChange("email", event.target.value)}
-                  />
-                </Field>
-              ) : (
-                <CompanyUserField
-                  inputId="company-email"
-                  invalid={props.errorField === "company-email"}
-                  label="Company email"
-                  required
-                  value={props.requesterEmail}
-                  onChange={(value) => props.onRequesterChange("email", value)}
-                  onSelectUser={props.onDirectorySelect}
-                  describedBy="company-email-help"
-                />
-              )}
+              <CompanyUserField inputId="company-email" invalid={props.errorField === "company-email"} requireEmployeeNumber
+                label="Company email" required value={props.requesterEmail} sqlServerMode={props.sqlServerMode}
+                onChange={(value) => props.onRequesterChange("email", value)} onSelectUser={props.onDirectorySelect}
+                describedBy="company-email-help" />
               {props.errorField === "company-email" ? (
                 <p className="mt-1.5 text-xs font-semibold text-danger">
                   {props.error}
@@ -143,28 +124,6 @@ export function PublicCarServiceRequestForm(
                 </p>
               )}
             </div>
-            <Field label="Employee name">
-              <Input
-                id="employee-search"
-                aria-invalid={props.errorField === "employee-search" || undefined}
-                required
-                className={
-                  props.errorField === "employee-search"
-                    ? "border-danger ring-2 ring-danger/20"
-                    : ""
-                }
-                value={props.requesterName}
-                readOnly={props.directorySelected && Boolean(props.requesterName)}
-                onChange={(event) =>
-                  props.onRequesterChange("name", event.target.value)
-                }
-              />
-              {props.errorField === "employee-search" && (
-                <p className="mt-1.5 text-xs font-semibold text-danger">
-                  {props.error}
-                </p>
-              )}
-            </Field>
             <Field label="Employee number">
               <Input
                 id="employee-number"
@@ -177,7 +136,7 @@ export function PublicCarServiceRequestForm(
                 }
                 value={props.employeeId}
                 onChange={(event) => {
-                  const val = event.target.value.replace(/\D/g, "").slice(0, 7);
+                  const val = event.target.value;
                   props.onRequesterChange("employeeId", val);
                 }}
               />
@@ -227,73 +186,14 @@ export function PublicCarServiceRequestForm(
                 Dept.Manager)
               </p>
               <div className="grid gap-4 sm:grid-cols-2">
-                {props.sqlServerMode ? (
-                  <div className="sm:col-span-2">
-                    <Field label="Approver">
-                      <Select id="approver-search" required value={props.approverReference ?? ""}
-                        onChange={(event) => props.onApproverReferenceChange?.(event.target.value)}>
-                        <option value="">Select approver</option>
-                        {(props.sqlApprovers ?? []).map((item) => (
-                          <option key={item.reference} value={item.reference}>{item.displayName}</option>
-                        ))}
-                      </Select>
-                    </Field>
-                    {props.referenceError && <p role="alert" className="mt-1.5 text-xs text-danger">{props.referenceError}</p>}
-                    {props.errorField === "approver-search" && <p className="mt-1.5 text-xs text-danger">{props.error}</p>}
-                  </div>
-                ) : <>
-                <div>
-                  <CompanyUserField
-                    inputId="approver-search"
-                    invalid={props.errorField === "approver-search"}
-                    label="Approver name"
-                    required
-                    value={props.approverName}
-                    onChange={(value) => props.onApproverChange("name", value)}
-                    onSelectUser={props.onApproverDirectorySelect}
-                    describedBy="approver-search-help"
-                  />
-                  {props.errorField === "approver-search" ? (
-                    <p className="mt-1.5 text-xs font-semibold text-danger">
-                      {props.error}
-                    </p>
-                  ) : (
-                    <p
-                      id="approver-search-help"
-                      className="mt-1.5 text-xs text-gray-500"
-                    >
-                      Select approver from directory to auto-fill their company
-                      email.
-                    </p>
-                  )}
+                <div className="sm:col-span-2">
+                  <CompanyUserField inputId="approver-email" invalid={props.errorField === "approver-email"}
+                    label="Approver email" required value={props.approverEmail} sqlServerMode={props.sqlServerMode}
+                    onChange={(value) => props.onApproverChange("email", value)}
+                    onSelectUser={props.onApproverDirectorySelect} />
+                  {props.referenceError && <p role="alert" className="mt-1.5 text-xs text-danger">{props.referenceError}</p>}
+                  {props.errorField === "approver-email" && <p className="mt-1.5 text-xs font-semibold text-danger">{props.error}</p>}
                 </div>
-                <Field label="Approver email">
-                  <Input
-                    id="approver-email"
-                    aria-invalid={props.errorField === "approver-email" || undefined}
-                    required
-                    type="email"
-                    className={
-                      props.errorField === "approver-email"
-                        ? "border-danger ring-2 ring-danger/20"
-                        : ""
-                    }
-                    value={props.approverEmail}
-                    readOnly={
-                      props.approverDirectorySelected &&
-                      Boolean(props.approverEmail)
-                    }
-                    onChange={(event) =>
-                      props.onApproverChange("email", event.target.value)
-                    }
-                  />
-                  {props.errorField === "approver-email" && (
-                    <p className="mt-1.5 text-xs font-semibold text-danger">
-                      {props.error}
-                    </p>
-                  )}
-                </Field>
-                </>}
               </div>
             </div>
             <div className="sm:col-span-2">

@@ -92,7 +92,7 @@ export function parseTigerSpaceSheet(
         .trim();
     }
 
-    const employee = text(row[4]).match(/^(\d{7})\s+(.+)$/);
+    const employee = text(row[4]).match(/^((?:\d{7}|\S{9}))\s+(.+)$/);
     if (!employee || !currentDate) return;
 
     const startTime = normalizeTigerTime(row[17]);

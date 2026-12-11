@@ -4,6 +4,8 @@ This package runs the .NET API against a **dedicated nonproduction SQL Server**.
 
 ## Before starting
 
+For SQL Server directory search, provision `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `POWER_AUTOMATE_USER_SEARCH_FLOW_URL`, and optionally `POWER_AUTOMATE_USER_SEARCH_SCOPE` in the API host's secret store. The default scope is `https://service.flow.microsoft.com//.default`. The HTTP trigger must authorize that service principal. Keep these settings out of the frontend, logs, and source control. The search endpoint returns only approved company-domain results; approver selection is resolved against the active department approver records in SQL Server.
+
 1. Have IT or the hosting provider supply a pilot SQL Server database and a dedicated application login. Keep SQL Server on a private network. Use a separate privileged account to review and apply EF migrations. Do not use `sa` as the API login.
 2. Have the provider supply a valid PFX certificate with a private key. Place it at `deploy/pilot/secrets/data-protection.pfx`, readable by the container's nonroot user. Keep the PFX and its password outside Git and back up both it and the `api-keys` Docker volume separately.
 3. Obtain an approved **test** Teams workflow HTTPS endpoint and GA Teams account. Configure the card contract in the [workflow outbox runbook](../../docs/runbooks/WORKFLOW_OUTBOX_OPERATIONS.md). The delivery worker starts automatically in the hosted API. Start with dedicated test accounts.

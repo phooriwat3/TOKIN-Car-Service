@@ -37,7 +37,7 @@ export function PublicBookingWorkspace({
 
   return (
     <>
-      <header className="mb-4 flex flex-wrap items-end justify-between gap-x-5 gap-y-2 md:mb-5">
+      <header className={`mx-auto mb-4 flex w-full flex-wrap items-end justify-between gap-x-5 gap-y-2 md:mb-5 ${step === tripStep ? "max-w-[1200px]" : "max-w-[780px]"}`}>
         <div>
           <Link href="/request" className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-brand-700 hover:underline">
             <ArrowLeft size={16} aria-hidden="true" /> All transport services
@@ -45,7 +45,7 @@ export function PublicBookingWorkspace({
           <h1 className="text-[30px] font-bold leading-tight tracking-tight text-ink sm:text-[36px]">{title}</h1>
         </div>
       </header>
-      <div className={`grid min-w-0 gap-6 ${step === tripStep ? "lg:grid-cols-[minmax(0,1fr)_minmax(300px,0.48fr)] lg:gap-8" : "max-w-[780px]"}`}>
+      <div className={`mx-auto grid w-full min-w-0 gap-6 ${step === tripStep ? "max-w-[1200px] lg:grid-cols-[minmax(0,1fr)_minmax(300px,0.48fr)] lg:gap-8" : "max-w-[780px]"}`}>
         <div className="min-w-0">
           <nav aria-label="Booking progress" className="mb-4">
             <ol className={`grid gap-1 border-b border-gray-200 pb-1 ${tripStep === 1 ? "grid-cols-2" : "grid-cols-3"}`}>

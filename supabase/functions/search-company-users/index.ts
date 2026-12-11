@@ -1,5 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { companyDomains } from '../_shared/company-email.ts';
+import { searchWithOAuth } from '../_shared/user-search-oauth.ts';
+import { employeeNumber } from '../_shared/employee-number.ts';
 
 const appBaseUrl = () =>
   Deno.env.get('APP_BASE_URL')?.trim().replace(/\/+$/, '') ||
@@ -32,6 +34,9 @@ type CompanyUser = {
   mail?: unknown;
   department?: unknown;
   jobTitle?: unknown;
+  employeeId?: unknown;
+  employeeID?: unknown;
+  employee_id?: unknown;
 };
 
 function normalizeSearchText(value: string) {
@@ -89,7 +94,8 @@ Deno.serve(async (request) => {
 
     const supabaseUrl = Deno.env.get('SUPABASE_URL');
     const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-    const flowUrl = Deno.env.get('POWER_AUTOMATE_USER_SEARCH_FLOW_URL');
+    const flowUrl = Deno.env.get(Deno.env.get('POWER_AUTOMATE_USER_SEARCH_ACTIVE_FLOW') === 'verified'
+      ? 'POWER_AUTOMATE_USER_SEARCH_TEST_FLOW_URL' : 'POWER_AUTOMATE_USER_SEARCH_FLOW_URL');
     if (!supabaseUrl || !serviceRoleKey || !flowUrl) return json(request, { users: [] });
 
     const db = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
@@ -105,13 +111,7 @@ Deno.serve(async (request) => {
     if ((count ?? 0) >= 30) return json(request, { error: 'Too many searches. Please try again later.' }, 429);
     await db.from('public_request_attempts').insert({ fingerprint });
 
-    const response = await fetch(flowUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query }),
-    });
-    if (!response.ok) return json(request, { users: [] });
-    const result = await response.json();
+    const result = await searchWithOAuth(Deno.env, query) as { users?: CompanyUser[] } | CompanyUser[];
     const source: CompanyUser[] = Array.isArray(result) ? result : Array.isArray(result?.users) ? result.users : [];
     
     const mappedUsers = source.flatMap((item) => {
@@ -124,6 +124,7 @@ Deno.serve(async (request) => {
         mail,
         department: typeof item.department === 'string' ? item.department.trim() : '',
         jobTitle: typeof item.jobTitle === 'string' ? item.jobTitle.trim() : '',
+        employeeId: employeeNumber([item.employeeId, item.employeeID, item.employee_id].find((value): value is string => typeof value === 'string')),
       }];
     });
 
@@ -137,6 +138,6 @@ Deno.serve(async (request) => {
     const users = sortedUsers.slice(0, 8);
     return json(request, { users });
   } catch {
-    return json(request, { users: [] });
+    return json(request, { error: 'Company directory is unavailable.' }, 503);
   }
 });

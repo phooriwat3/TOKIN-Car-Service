@@ -5,6 +5,7 @@ namespace Tokin.CarService.Api.ReferenceData;
 
 public static partial class PublicReferenceDataEndpoints
 {
+    public sealed record ResolveApproverRequest(string? Email);
     public static IEndpointRouteBuilder MapPublicReferenceDataEndpoints(
         this IEndpointRouteBuilder endpoints)
     {
@@ -26,7 +27,23 @@ public static partial class PublicReferenceDataEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
+        group.MapPost("/departments/{departmentCode}/approvers/resolve", ResolveApproverAsync);
+
         return endpoints;
+    }
+
+    private static async Task<IResult> ResolveApproverAsync(string departmentCode, ResolveApproverRequest body, HttpContext context, IPublicReferenceDataService service, CancellationToken ct)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        var code = departmentCode.Trim().ToUpperInvariant();
+        var email = body.Email?.Trim().ToLowerInvariant() ?? "";
+        if (!DepartmentCodePattern().IsMatch(code) || email.Length is < 3 or > 254 || !email.Contains('@', StringComparison.Ordinal)) return Results.BadRequest();
+        try
+        {
+            var approver = await service.ResolveApproverAsync(code, email, ct);
+            return approver is null ? Results.NotFound() : Results.Ok(approver);
+        }
+        catch (PublicReferenceDataServiceUnavailableException) { return Results.StatusCode(503); }
     }
 
     private static async Task<IResult> GetDepartmentsAsync(

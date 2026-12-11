@@ -16,6 +16,16 @@ internal sealed class PublicReferenceDataService(
         "PublicApproverReference",
         "v1");
 
+    public async Task<PublicApproverOption?> ResolveApproverAsync(string departmentCode, string email, CancellationToken cancellationToken)
+    {
+        await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+        var matches = await db.DepartmentApprovers.AsNoTracking()
+            .Where(x => x.Department.IsActive && x.Department.Code == departmentCode && x.IsActive
+                && x.UserAccount.IsActive && x.UserAccount.Role == UserRole.Approver && x.UserAccount.Email == email)
+            .Select(x => new { x.UserAccount.Id, x.UserAccount.FullName }).Take(2).ToListAsync(cancellationToken);
+        return matches.Count == 1 ? new PublicApproverOption(_approverReferenceProtector.Protect(matches[0].Id.ToString("D")), matches[0].FullName) : null;
+    }
+
     public async Task<IReadOnlyList<PublicDepartmentOption>> GetDepartmentsAsync(
         CancellationToken cancellationToken)
     {

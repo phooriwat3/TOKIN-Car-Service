@@ -43,6 +43,7 @@ const DEPARTMENTS = [
 export type RequesterField = "name" | "email" | "employeeId" | "department";
 
 export type PublicOvertimeRequestFormProps = {
+  sqlServerMode?: boolean;
   requesterName: string;
   requesterEmail: string;
   employeeId: string;
@@ -105,6 +106,8 @@ export function PublicOvertimeRequestForm(
           <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
             <div>
               <CompanyUserField
+                requireEmployeeNumber
+                sqlServerMode={props.sqlServerMode}
                 inputId="company-email"
                 invalid={props.errorField === "company-email"}
                 label="Company email"
@@ -127,36 +130,13 @@ export function PublicOvertimeRequestForm(
                 </p>
               )}
             </div>
-            <Field label="Employee name">
-              <Input
-                id="employee-search"
-                aria-invalid={props.errorField === "employee-search" || undefined}
-                required
-                className={
-                  props.errorField === "employee-search"
-                    ? "border-danger ring-2 ring-danger/20"
-                    : ""
-                }
-                value={props.requesterName}
-                readOnly={props.directorySelected && Boolean(props.requesterName)}
-                onChange={(event) =>
-                  props.onRequesterChange("name", event.target.value)
-                }
-              />
-              {props.errorField === "employee-search" && (
-                <p className="mt-1.5 text-xs font-semibold text-danger">
-                  {props.error}
-                </p>
-              )}
-            </Field>
             <Field label="Employee number">
               <Input
                 id="employee-number"
                 aria-invalid={props.errorField === "employee-number" || undefined}
                 required
-                inputMode="numeric"
-                maxLength={7}
-                pattern="[0-9]{7}"
+                maxLength={9}
+                pattern="(?:[0-9]{7}|\S{9})"
                 className={
                   props.errorField === "employee-number"
                     ? "border-danger ring-2 ring-danger/20"
@@ -166,7 +146,7 @@ export function PublicOvertimeRequestForm(
                 onChange={(event) =>
                   props.onRequesterChange(
                     "employeeId",
-                    event.target.value.replace(/\D/g, "").slice(0, 7),
+                    event.target.value,
                   )
                 }
               />

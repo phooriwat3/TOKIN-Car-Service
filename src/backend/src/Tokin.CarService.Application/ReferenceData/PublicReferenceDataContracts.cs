@@ -10,6 +10,7 @@ public sealed record PublicDepartmentApprovers(
 
 public interface IPublicReferenceDataService
 {
+    Task<PublicApproverOption?> ResolveApproverAsync(string departmentCode, string email, CancellationToken cancellationToken);
     Task<IReadOnlyList<PublicDepartmentOption>> GetDepartmentsAsync(
         CancellationToken cancellationToken);
 

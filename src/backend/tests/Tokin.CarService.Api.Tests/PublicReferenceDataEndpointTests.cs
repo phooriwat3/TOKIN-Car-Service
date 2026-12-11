@@ -92,6 +92,7 @@ public sealed class PublicReferenceDataEndpointTests
 
     private sealed class StubReferenceDataService : IPublicReferenceDataService
     {
+        public Task<PublicApproverOption?> ResolveApproverAsync(string departmentCode, string email, CancellationToken cancellationToken) => Task.FromResult<PublicApproverOption?>(null);
         private static readonly PublicDepartmentOption[] Departments =
         [
             new("ENG", "Engineering"),

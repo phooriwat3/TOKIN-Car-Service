@@ -1,7 +1,54 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { getBangkokDateString } from "../lib/date-format";
 
 const usingHostedTarget = Boolean(process.env.BASE_URL);
+
+async function mockDirectory(page: Page) {
+  await page.route("https://directory.example.test/functions/v1/search-company-users", async route => {
+    const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "POST, OPTIONS" };
+    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 200, headers });
+    const { query } = route.request().postDataJSON();
+    const approver = String(query).includes("approver");
+    return route.fulfill({ status: 200, headers, json: { users: [approver
+      ? { displayName: "Test Approver", mail: "test-approver@yageo.com", department: "IT", jobTitle: "Manager" }
+      : { displayName: "Test Employee", mail: "test-requester@yageo.com", department: "IT", employeeId: "2345678", jobTitle: "" }] } });
+  });
+}
+async function selectDirectory(page: Page, approver = true) {
+  await page.locator("#company-email").fill("test-requester");
+  await page.getByRole("option", { name: /Test Employee/ }).click();
+  await expect(page.locator("#employee-number")).toHaveValue("2345678");
+  await expect(page.locator("#department")).toHaveValue("IT");
+  if (approver) {
+    await page.locator("#approver-email").fill("test-approver");
+    await page.getByRole("option", { name: /Test Approver/ }).click();
+  }
+}
+
+for (const width of [390, 820, 1440]) {
+  test(`booking forms remain centered and use email identity at ${width}px`, async ({ page }) => {
+    test.skip(usingHostedTarget, "Uses isolated directory fixtures.");
+    test.skip(!process.env.E2E_DIRECTORY_FIXTURES, "Requires the isolated directory fixture server.");
+    await page.setViewportSize({ width, height: 900 });
+    await mockDirectory(page);
+    for (const route of ["/request/car-service", "/request/overtime"]) {
+      await page.goto(route);
+      await expect(page.getByLabel("Employee name", { exact: true })).toHaveCount(0);
+      await expect(page.getByLabel("Approver name", { exact: true })).toHaveCount(0);
+      await selectDirectory(page, route.includes("car-service"));
+      const field = page.locator("#company-email");
+      const workspace = field.locator('xpath=ancestor::section[1]/parent::div/parent::div/parent::div');
+      const bounds = await workspace.boundingBox();
+      expect(bounds).not.toBeNull();
+      expect(Math.abs((bounds!.x + bounds!.width / 2) - width / 2)).toBeLessThanOrEqual(4);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      if (route.includes("overtime") && width >= 1024) {
+        await expect(page.getByRole("complementary", { name: "Booking overview" })).toBeVisible();
+      }
+    }
+  });
+}
+
 
 test("advertises a standalone app with phone home-screen icons", async ({ page }) => {
   await page.goto("/request");
@@ -52,7 +99,9 @@ test("keeps booking and tracking actions on the first screen of a small phone", 
 
 test("floats the booking labels as fields receive focus and values", async ({ page }) => {
   test.skip(usingHostedTarget, "Exercise the local demo with browser-only input.");
+  test.skip(!process.env.E2E_DIRECTORY_FIXTURES, "Requires the isolated directory fixture server.");
   await page.setViewportSize({ width: 320, height: 568 });
+  await mockDirectory(page);
   await page.goto("/request/car-service");
 
   const email = page.getByLabel("Company email", { exact: true });
@@ -80,11 +129,7 @@ test("floats the booking labels as fields receive focus and values", async ({ pa
   await department.focus();
   await expect.poll(() => labelInBorder(email)).toBe(false);
 
-  await email.fill("test-requester@yageo.com");
-  await page.locator("#employee-search").fill("Test Employee");
-  await page.locator("#employee-number").fill("1234567");
-  await page.locator("#approver-search").fill("Test Approver");
-  await page.locator("#approver-email").fill("test-approver@yageo.com");
+  await selectDirectory(page);
   await page.locator("#confirm-self").check();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
 
@@ -118,23 +163,20 @@ for (const width of [320, 375, 390]) {
 
 test("shows validation and retains trip details across review and edit", async ({ page }) => {
   test.skip(usingHostedTarget, "Exercise the local demo with browser-only input.");
+  test.skip(!process.env.E2E_DIRECTORY_FIXTURES, "Requires the isolated directory fixture server.");
   await page.setViewportSize({ width: 375, height: 844 });
+  await mockDirectory(page);
   await page.goto("/request/car-service");
   await expect(page.locator("#destination")).toBeHidden();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await expect(page.locator("#validation-summary")).toContainText("company directory");
-  await expect(page.locator("#employee-search")).toBeFocused();
-  expect(await page.locator("#employee-search").evaluate((input) => {
+  await expect(page.locator("#validation-summary")).toContainText("company email from the directory");
+  await expect(page.locator("#company-email")).toBeFocused();
+  expect(await page.locator("#company-email").evaluate((input) => {
     const bounds = input.getBoundingClientRect();
     return document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2) === input;
   })).toBe(true);
 
-  await page.locator("#company-email").fill("test-requester@yageo.com");
-  await page.locator("#employee-search").fill("Test Employee");
-  await page.locator("#employee-number").fill("1234567");
-  await page.locator("#department").selectOption("IT");
-  await page.locator("#approver-search").fill("Test Approver");
-  await page.locator("#approver-email").fill("test-approver@yageo.com");
+  await selectDirectory(page);
   await page.locator("#confirm-self").check();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.locator("#company-email")).toBeHidden();
@@ -169,15 +211,14 @@ test("shows validation and retains trip details across review and edit", async (
 
 test("guides an overtime booking through details and review and preserves the drop-off", async ({ page }) => {
   test.skip(usingHostedTarget, "Exercise the local demo with browser-only input.");
+  test.skip(!process.env.E2E_DIRECTORY_FIXTURES, "Requires the isolated directory fixture server.");
   const today = getBangkokDateString();
   await page.clock.install({ time: new Date(`${today}T10:00:00+07:00`) });
   await page.setViewportSize({ width: 390, height: 844 });
+  await mockDirectory(page);
   await page.goto("/request/overtime");
   await expect(page.locator("#drop-off-location")).toBeVisible();
-  await page.locator("#company-email").fill("test-requester@yageo.com");
-  await page.locator("#employee-search").fill("Test Employee");
-  await page.locator("#employee-number").fill("1234567");
-  await page.locator("#department").selectOption("IT");
+  await selectDirectory(page, false);
   await page.locator("#confirm-self").check();
   await expect(page.getByRole("heading", { name: "Trip and schedule" })).toBeVisible();
   await page.getByRole("button", { name: "Review request" }).click();

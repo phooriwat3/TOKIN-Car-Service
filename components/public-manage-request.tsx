@@ -538,9 +538,7 @@ export default function PublicManageRequest({
                           overtimeEmployee.employeeId
                         }
                         onChange={(event) => {
-                          const value = event.target.value
-                            .replace(/\D/g, "")
-                            .slice(0, 7);
+                          const value = event.target.value;
                           updateRequester("employeeId", value);
                           updateEmployee(0, "employeeId", value);
                         }}
@@ -786,9 +784,7 @@ export default function PublicManageRequest({
                         disabled={disabled}
                         value={request.requester.employeeId ?? ""}
                         onChange={(e) => {
-                          const val = e.target.value
-                            .replace(/\D/g, "")
-                            .slice(0, 7);
+                          const val = e.target.value;
                           updateRequester("employeeId", val);
                         }}
                       />

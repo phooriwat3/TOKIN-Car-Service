@@ -26,6 +26,8 @@ export function CompanyUserField({
   placeholder,
   required = false,
   disabled = false,
+  sqlServerMode = false,
+  requireEmployeeNumber = false,
 }: {
   label: React.ReactNode;
   inputId?: string;
@@ -37,12 +39,15 @@ export function CompanyUserField({
   placeholder?: string;
   required?: boolean;
   disabled?: boolean;
+  sqlServerMode?: boolean;
+  requireEmployeeNumber?: boolean;
 }) {
   const [results, setResults] = useState<CompanyUser[]>([]);
   const [searching, setSearching] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const blurTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const selectedUserNameRef = useRef<string | null>(null);
   const searchCacheRef = useRef(new Map<string, CompanyUser[]>());
   const [coords, setCoords] = useState({ top: 0, left: 0, width: 0 });
@@ -76,12 +81,13 @@ export function CompanyUserField({
       return;
     }
 
-    // Skip searching if the value exactly matches the name we just selected
+    // Do not repeat a search for the email that was just selected.
     if (selectedUserNameRef.current === value.trim()) {
       setSearching(false);
       return;
     }
 
+    const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       const cacheKey = value.trim().toLowerCase();
       const cached = searchCacheRef.current.get(cacheKey);
@@ -92,21 +98,25 @@ export function CompanyUserField({
       }
       const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
       const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-      if (!supabaseUrl || !publishableKey) return;
+      if (!sqlServerMode && (!supabaseUrl || !publishableKey)) return;
       setSearching(true);
       try {
-        const response = await fetch(`${supabaseUrl}/functions/v1/search-company-users`, {
+        const response = await fetch(sqlServerMode ? '/api/transport/reference/company-users' : `${supabaseUrl}/functions/v1/search-company-users`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            apikey: publishableKey,
+            ...(sqlServerMode ? {} : { apikey: publishableKey! }),
           },
           body: JSON.stringify({ query: value.trim() }),
+          signal: controller.signal,
         });
         const result = await response.json();
         if (response.ok && Array.isArray(result.users)) {
           const queryStr = value.trim().toLowerCase();
-          const sorted = [...result.users].sort((a, b) =>
+          const eligible = requireEmployeeNumber
+            ? result.users.filter((person: CompanyUser) => /^\d{7}$/.test(person.employeeId ?? ''))
+            : result.users;
+          const sorted = [...eligible].sort((a, b) =>
             compareCompanyUsersBySearch(a, b, queryStr),
           );
           searchCacheRef.current.set(cacheKey, sorted);
@@ -117,8 +127,10 @@ export function CompanyUserField({
           setShowDropdown(false);
         }
       } catch {
-        setResults([]);
-        setShowDropdown(false);
+        if (!controller.signal.aborted) {
+          setResults([]);
+          setShowDropdown(false);
+        }
       } finally {
         setSearching(false);
       }
@@ -126,9 +138,10 @@ export function CompanyUserField({
 
     return () => {
       window.clearTimeout(timer);
+      controller.abort();
       setSearching(false);
     };
-  }, [value, disabled, showDropdown]);
+  }, [value, disabled, showDropdown, sqlServerMode, requireEmployeeNumber]);
 
 
   useEffect(() => {
@@ -161,11 +174,13 @@ export function CompanyUserField({
         value={value}
         placeholder={placeholder}
         onChange={(e) => {
+          if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
           selectedUserNameRef.current = null; // Clear lock when user types
           onChange(e.target.value);
           setShowDropdown(true);
         }}
         onFocus={() => {
+          if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
           selectedUserNameRef.current = null; // Clear lock when user focuses to search again
           if (value.trim().length >= 3) {
             setShowDropdown(true);
@@ -173,7 +188,7 @@ export function CompanyUserField({
         }}
         onBlur={() => {
           // A brief delay to allow onClick of dropdown item to fire before unmounting
-          setTimeout(() => {
+          blurTimerRef.current = setTimeout(() => {
             setShowDropdown(false);
           }, 200);
         }}
@@ -211,7 +226,7 @@ export function CompanyUserField({
               aria-selected="false"
               key={person.mail}
               onClick={() => {
-                selectedUserNameRef.current = person.displayName.trim();
+                selectedUserNameRef.current = person.mail.trim();
                 onSelectUser(person);
                 setShowDropdown(false);
                 setResults([]);

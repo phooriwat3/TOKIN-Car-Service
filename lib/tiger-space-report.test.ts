@@ -32,4 +32,15 @@ describe("Tiger Space report parsing", () => {
       }),
     ]);
   });
+
+  it("preserves a nine-character directory ID in an overtime row", () => {
+    const row = Array.from({ length: 27 }, () => null) as unknown[];
+    row[3] = "2026-08-01";
+    row[4] = "A12345678 Example Employee";
+    row[17] = "17:30";
+    row[20] = "20:00";
+    expect(parseTigerSpaceSheet("Approved OT", [row])).toEqual([
+      expect.objectContaining({ employeeId: "A12345678", employeeName: "Example Employee" }),
+    ]);
+  });
 });

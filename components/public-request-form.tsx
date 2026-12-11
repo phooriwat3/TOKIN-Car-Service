@@ -1,4 +1,6 @@
 "use client";
+
+import { departmentCode } from "@/lib/department-code";
 import { formatUsDate, getBangkokDateString } from "@/lib/date-format";
 
 const getTodayString = () => getBangkokDateString();
@@ -82,6 +84,7 @@ export default function PublicRequestForm({
   const [employeeId, setEmployeeId] = useState("");
   const [department, setDepartment] = useState("");
   const [approverName, setApproverName] = useState("");
+  const approverLookupVersion = useRef(0);
   const [approverEmail, setApproverEmail] = useState("");
   const [approverDirectorySelected, setApproverDirectorySelected] = useState(false);
   const [approverReference, setApproverReference] = useState("");
@@ -210,12 +213,12 @@ export default function PublicRequestForm({
     if (!requesterName.trim())
       return failValidation(
         1,
-        "Select your English name from the company directory, or enter it if the directory is unavailable.",
-        "employee-search",
+        "Select your company email from the directory.",
+        "company-email",
       );
     if (!employeeId.trim())
       return failValidation(1, "Employee number is required.", "employee-number");
-    if (!/^\d{7}$/.test(employeeId.trim()))
+    if (!/^\d{7}$/.test(employeeId))
       return failValidation(
         1,
         "Employee number must contain exactly 7 digits.",
@@ -241,12 +244,12 @@ export default function PublicRequestForm({
         );
     } else {
       if (sqlServerMode && !approverReference)
-        return failValidation(1, "Select an approver for your department.", "approver-search");
+        return failValidation(1, "Select an approver for your department.", "approver-email");
       if (!approverName.trim())
         return failValidation(
         1,
-          "Select your approver's English name from the company directory, or enter it.",
-          "approver-search",
+          "Select your approver email from the directory.",
+          "approver-email",
         );
       if (!sqlServerMode && !approverEmail.trim())
         return failValidation(
@@ -584,6 +587,7 @@ export default function PublicRequestForm({
         >
           {requestType === "overtime" ? (
             <PublicOvertimeRequestForm
+              sqlServerMode={sqlServerMode}
               requesterName={requesterName}
               requesterEmail={requesterEmail}
               employeeId={employeeId}
@@ -602,16 +606,23 @@ export default function PublicRequestForm({
                   setDirectorySelected(false);
                 } else if (field === "email") {
                   setRequesterEmail(value);
+                  setRequesterName("");
+                  setEmployeeId("");
+                  setDepartment("");
                   setDirectorySelected(false);
                 }
                 else if (field === "employeeId") setEmployeeId(value);
-                else setDepartment(value);
+                else {
+                  approverLookupVersion.current++;
+                  setApproverReference("");
+                  setDepartment(value);
+                }
               }}
               onDirectorySelect={(person) => {
                 setRequesterName(person.displayName);
                 setRequesterEmail(person.mail);
                 setEmployeeId(person.employeeId ?? "");
-                setDepartment("");
+                setDepartment(departmentCode(person.department));
                 setDirectorySelected(true);
               }}
               onConfirmedSelfChange={setConfirmedSelf}
@@ -656,16 +667,25 @@ export default function PublicRequestForm({
                   setDirectorySelected(false);
                 } else if (field === "email") {
                   setRequesterEmail(value);
+                  setRequesterName("");
+                  setEmployeeId("");
+                  setDepartment("");
                   setDirectorySelected(false);
                 }
                 else if (field === "employeeId") setEmployeeId(value);
-                else setDepartment(value);
+                else {
+                  approverLookupVersion.current++;
+                  setApproverReference("");
+                  setDepartment(value);
+                }
               }}
               onDirectorySelect={(person) => {
+                approverLookupVersion.current++;
+                setApproverReference("");
                 setRequesterName(person.displayName);
                 setRequesterEmail(person.mail);
                 setEmployeeId(person.employeeId ?? "");
-                setDepartment("");
+                setDepartment(departmentCode(person.department));
                 setDirectorySelected(true);
               }}
               onConfirmedSelfChange={setConfirmedSelf}
@@ -674,13 +694,34 @@ export default function PublicRequestForm({
                   setApproverName(value);
                   setApproverDirectorySelected(false);
                 } else {
+                  approverLookupVersion.current++;
+                  setApproverReference("");
                   setApproverEmail(value);
+                  setApproverName("");
+                  setApproverDirectorySelected(false);
                 }
               }}
-              onApproverDirectorySelect={(person) => {
+              onApproverDirectorySelect={async (person) => {
+                const version = ++approverLookupVersion.current;
+                setApproverReference("");
                 setApproverName(person.displayName);
                 setApproverEmail(person.mail);
                 setApproverDirectorySelected(true);
+                if (!sqlServerMode) return;
+                try {
+                  const response = await fetch("/api/transport/reference/approver-resolve", {
+                    method: "POST", headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ department, email: person.mail }),
+                  });
+                  if (!response.ok) throw new Error("unavailable");
+                  const result = await response.json();
+                  if (version === approverLookupVersion.current && typeof result.reference === "string") {
+                    setApproverReference(result.reference);
+                    setApproverName(result.displayName);
+                  }
+                } catch {
+                  if (version === approverLookupVersion.current) setError("Select an active approver for your department.");
+                }
               }}
               onApproverReferenceChange={(reference) => {
                 setApproverReference(reference);

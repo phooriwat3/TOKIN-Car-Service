@@ -54,6 +54,7 @@ if (deliveryConfigured)
     builder.Services.AddHostedService<WorkflowDeliveryHostedService>();
 }
 builder.Services.AddProblemDetails();
+builder.Services.AddSingleton(new CompanyDirectoryTransport(new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(10) }));
 builder.Services.Configure<PublicRequestOptions>(
     builder.Configuration.GetSection(PublicRequestOptions.SectionName));
 builder.Services.AddRateLimiter(options =>
@@ -111,6 +112,7 @@ app.MapGaAssignmentEndpoints();
 app.MapGaOtAssignmentEndpoints();
 app.MapGaNotifications();
 app.MapPublicReferenceDataEndpoints();
+app.MapCompanyDirectory();
 
 app.Run();
 

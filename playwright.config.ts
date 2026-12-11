@@ -29,10 +29,11 @@ export default defineConfig({
         reuseExistingServer: false,
         timeout: 120 * 1000,
         env: {
-          CAR_SERVICE_BACKEND: "supabase",
+          CAR_SERVICE_BACKEND: process.env.E2E_SQL_MODE ? "sqlserver" : "supabase",
+          CAR_SERVICE_API_URL: process.env.E2E_SQL_MODE ? "http://127.0.0.1:19999" : "",
           NEXT_PUBLIC_ENABLE_DEMO_MODE: "true",
-          NEXT_PUBLIC_SUPABASE_URL: "",
-          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "",
+          NEXT_PUBLIC_SUPABASE_URL: process.env.E2E_DIRECTORY_FIXTURES ? "https://directory.example.test" : "",
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: process.env.E2E_DIRECTORY_FIXTURES ? "test-key" : "",
         },
       },
 });

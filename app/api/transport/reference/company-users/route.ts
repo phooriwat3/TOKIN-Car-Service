@@ -1,0 +1,19 @@
+import { sqlServerApiBaseUrl } from '@/lib/sqlserver-backend';
+
+export const dynamic = 'force-dynamic';
+
+export async function POST(request: Request) {
+  const base = sqlServerApiBaseUrl();
+  if (!base) return Response.json({ error: 'Company directory is unavailable.' }, { status: 503 });
+  try {
+    const body = await request.text();
+    if (new TextEncoder().encode(body).length > 1024) return Response.json({ error: 'Request is too large.' }, { status: 413 });
+    const response = await fetch(new URL('/api/v1/reference/company-users', base), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body,
+      cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(15000),
+    });
+    return new Response(await response.text(), { status: response.status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+  } catch {
+    return Response.json({ error: 'Company directory is unavailable.' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+  }
+}

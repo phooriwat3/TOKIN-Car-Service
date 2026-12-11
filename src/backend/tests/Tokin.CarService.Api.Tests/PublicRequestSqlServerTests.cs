@@ -80,9 +80,14 @@ public sealed partial class PublicRequestSqlServerTests
         var referenceDataService = scope.ServiceProvider.GetRequiredService<IPublicReferenceDataService>();
         var selectedApprover = (await referenceDataService.GetDepartmentApproversAsync("GA", CancellationToken.None))!
             .Approvers.Single(x => x.DisplayName == "Test Approver");
+        var resolvedApprover = await referenceDataService.ResolveApproverAsync("GA", "approver@yageo.com", CancellationToken.None);
+        Assert.NotNull(resolvedApprover);
+        Assert.Equal("Test Approver", resolvedApprover.DisplayName);
+        Assert.Null(await referenceDataService.ResolveApproverAsync("GA", "other@yageo.com", CancellationToken.None));
+        Assert.Null(await referenceDataService.ResolveApproverAsync("IT", "approver@yageo.com", CancellationToken.None));
         var command = PublicRequestValidatorTests.CreateValidCommand() with
         {
-            Approver = new PublicApproverInput(null, null, selectedApprover.Reference),
+            Approver = new PublicApproverInput(null, null, resolvedApprover.Reference),
         };
         const string key = "sql-integration-00000001";
         const string fingerprint = "a11ce00000000000000000000000000000000000000000000000000000000000";

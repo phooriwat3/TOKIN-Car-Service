@@ -55,6 +55,16 @@ jobs:
       - name: Run browser smoke tests
         run: npm run test:e2e
 
+      - name: Verify directory booking layouts
+        env:
+          E2E_DIRECTORY_FIXTURES: "true"
+        run: npm run test:e2e -- e2e/requisition-flows.spec.ts --grep 'booking forms remain centered|floats the booking|shows validation and retains|guides an overtime'
+
+      - name: Verify SQL directory booking
+        env:
+          E2E_SQL_MODE: "true"
+        run: npm run test:e2e -- e2e/sql-directory.spec.ts
+
   backend:
     name: .NET unit and API tests
     runs-on: ubuntu-latest
