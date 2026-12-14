@@ -1,0 +1,41 @@
+name: CSR-2026-000018 approval for Teranat
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: csr-2026-000018-approval
+  cancel-in-progress: false
+jobs:
+  deliver:
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Deliver only the original pending approval once
+        env:
+          WORKFLOW_OUTBOX_SECRET: ${{ secrets.WORKFLOW_OUTBOX_SECRET }}
+        run: |
+          python3 - <<'PY'
+          import http.client, json, os, sys
+          try:
+              secret = os.environ.pop("WORKFLOW_OUTBOX_SECRET")
+              if not secret:
+                  sys.exit("Missing worker credential")
+              conn = http.client.HTTPSConnection("ikglbytkkzkxeowuggke.supabase.co", timeout=65)
+              conn.request("POST", "/functions/v1/process-workflow-outbox", b"{}", {
+                  "Content-Type": "application/json",
+                  "x-workflow-secret": secret,
+                  "x-test-booking-id": "7fef72d4-0b48-4f5a-8738-2f8497784c24",
+                  "x-test-outbox-id": "f49a5699-01b2-4ef6-a325-6c45ccbdf575",
+                  "x-test-approver": "teranat.yasan@yageo.com",
+              })
+              response = conn.getresponse()
+              if response.status != 200:
+                  sys.exit(f"Worker HTTP {response.status}. Check queue before any further action.")
+              data = json.loads(response.read())
+              if (data.get("claimed"),data.get("delivered"),data.get("failed")) != (1,1,0):
+                  sys.exit("No verified delivery. Check queue. Do not retry.")
+              print("One approval handoff accepted.")
+          except Exception:
+              sys.exit("Unverified response. Do not retry.")
+          PY
